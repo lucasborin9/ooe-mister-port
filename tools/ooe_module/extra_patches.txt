@@ -70,3 +70,4 @@ CARDi_TryWaitAsync                  CARD_TryWaitBackupAsync
 # in PoR the lock was the game's and the unlock the layer's, and the next save waited for ever
 CARDi_LockResource                  ooe_nothing
 CARDi_UnlockResource                ooe_nothing
+OSi_WaitVCount0                     ooe_wait_vcount0

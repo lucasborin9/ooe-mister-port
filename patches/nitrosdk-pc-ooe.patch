@@ -500,7 +500,7 @@ index bff9b57..cd67e5b 100644
              DrawLine(&drawn, y, row, out);
          } else {
 diff --git a/host/gpu3d.c b/host/gpu3d.c
-index a4eb51e..bcd9524 100644
+index a4eb51e..a3fb9ad 100644
 --- a/host/gpu3d.c
 +++ b/host/gpu3d.c
 @@ -1,4 +1,5 @@
@@ -3478,6 +3478,49 @@ index 9ee9ff8..55d860b 100644
  uint8_t *pc_vram_bank(PcVramBank bank);
  uint8_t pc_vram_bank_cnt(PcVramBank bank);
  
+diff --git a/sdk/nitro/arm7/arm7.c b/sdk/nitro/arm7/arm7.c
+index 517eb9d..4be9ebf 100644
+--- a/sdk/nitro/arm7/arm7.c
++++ b/sdk/nitro/arm7/arm7.c
+@@ -56,16 +56,10 @@ void pc_arm7_receive(u32 fifoTag, uintptr_t data, BOOL err) {
+     }
+ }
+ 
+-void pc_arm7_tick(void) {
++static void RunServices(void) {
+     static u32 sFrame;
+-    static BOOL sTicking;
+     u32 frame = pc_host->frame_count();
+ 
+-    // A word the services send to the ARM9 lets interrupts in, which would tick again from within
+-    if (sTicking) {
+-        return;
+-    }
+-    sTicking = TRUE;
+     pc_arm7_snd_tick();
+     pc_arm7_wm_tick();
+     pc_arm7_mic_tick();
+@@ -73,5 +67,20 @@ void pc_arm7_tick(void) {
+         sFrame++;
+         pc_arm7_tp_frame();
+     }
++}
++
++void pc_os_run_masked(void (*fn)(void)); // os_interrupt.c
++
++void pc_arm7_tick(void) {
++    static BOOL sTicking;
++
++    // ooe-mister: interrupts stay masked meanwhile. A word sent to the ARM9 used to let them in, and one that woke another
++    // thread switched to it here, with sTicking left set until this thread ran again: OoE's movie waits for a sound alarm
++    // without sleeping, and the idle thread, which held the tick, never came back
++    if (sTicking) {
++        return;
++    }
++    sTicking = TRUE;
++    pc_os_run_masked(RunServices);
+     sTicking = FALSE;
+ }
 diff --git a/sdk/nitro/arm7/snd.c b/sdk/nitro/arm7/snd.c
 index b6a3fd8..2d2bba6 100644
 --- a/sdk/nitro/arm7/snd.c
@@ -3580,10 +3623,26 @@ index b6a3fd8..2d2bba6 100644
          pc_host->sound_advance(sNextUpdate);
          RunAlarms(sNextUpdate);
 diff --git a/sdk/nitro/card/card.c b/sdk/nitro/card/card.c
-index eb30e90..1d41e92 100644
+index eb30e90..024ca90 100644
 --- a/sdk/nitro/card/card.c
 +++ b/sdk/nitro/card/card.c
-@@ -157,6 +157,16 @@ static BOOL RequestStreamCommand(uintptr_t src, uintptr_t dest, u32 size, MIDmaC
+@@ -18,6 +18,7 @@ typedef struct Completion {
+ 
+ static CARDResult sResult = CARD_RESULT_SUCCESS;
+ static u32 sBackupSize;
++static CARDBackupType sBackupType;
+ static CARDPulledOutCallback sPulledOutCallback;
+ static Completion sRomCompletion;
+ static Completion sBackupCompletion;
+@@ -86,6 +87,7 @@ static void ReadRom(u32 dma, uintptr_t src, void *dst, u32 len, MIDmaCallback ca
+ PC_SDK_FUNCTION(CARDi_ReadRom, ReadRom);
+ 
+ BOOL CARD_IdentifyBackup(CARDBackupType type) {
++    sBackupType = type;
+     sBackupSize = 1u << BACKUP_TYPE_SIZE_SHIFT(type);
+     sResult = pc_host->backup_open(sBackupSize) ? CARD_RESULT_SUCCESS : CARD_RESULT_ERROR;
+     return sResult == CARD_RESULT_SUCCESS;
+@@ -157,6 +159,16 @@ static BOOL RequestStreamCommand(uintptr_t src, uintptr_t dest, u32 size, MIDmaC
          sResult = CARD_RESULT_UNSUPPORTED;
          break;
      }
@@ -3600,6 +3659,17 @@ index eb30e90..1d41e92 100644
      if (async) {
          QueueCompletion(&sBackupCompletion, callback, arg);
          return TRUE;
+@@ -206,6 +218,10 @@ __attribute__((weak)) BOOL CARD_TryWaitRomAsync(void) {
+     return TRUE;
+ }
+ 
++__attribute__((weak)) CARDBackupType CARD_GetCurrentBackupType(void) {
++    return sBackupType;
++}
++
+ __attribute__((weak)) u32 CARD_GetBackupTotalSize(void) {
+     return sBackupSize;
+ }
 diff --git a/sdk/nitro/os/os_context.c b/sdk/nitro/os/os_context.c
 index 4254dec..68e2db4 100644
 --- a/sdk/nitro/os/os_context.c
@@ -3619,7 +3689,7 @@ index 4254dec..68e2db4 100644
      entry->func(entry->arg);
      if (entry->returnTo != NULL) {
 diff --git a/sdk/nitro/os/os_interrupt.c b/sdk/nitro/os/os_interrupt.c
-index 29585be..ca3884f 100644
+index 29585be..68010b9 100644
 --- a/sdk/nitro/os/os_interrupt.c
 +++ b/sdk/nitro/os/os_interrupt.c
 @@ -155,6 +155,16 @@ static u32 LowestBit(u32 bits) {
@@ -3647,6 +3717,22 @@ index 29585be..ca3884f 100644
      if (OSi_ThreadInfo.isNeedRescheduling) {
          OSi_ThreadInfo.isNeedRescheduling = FALSE;
          SwitchToReadyThread();
+@@ -200,6 +211,15 @@ static void SwitchToReadyThread(void) {
+ __attribute__((weak)) void pc_debug_vblank(void) {
+ }
+ 
++// ooe-mister: runs fn with interrupts masked, and takes none on return: the caller goes on to do that
++void pc_os_run_masked(void (*fn)(void)) {
++    u32 saved = sCpsrIrqFiq;
++
++    sCpsrIrqFiq |= CPSR_IRQ;
++    fn();
++    sCpsrIrqFiq = saved;
++}
++
+ static void DispatchPending(void) {
+     u32 pending;
+ 
 diff --git a/sdk/nitro/wm/wm_nitro.c b/sdk/nitro/wm/wm_nitro.c
 index 2c80866..e32a17a 100644
 --- a/sdk/nitro/wm/wm_nitro.c

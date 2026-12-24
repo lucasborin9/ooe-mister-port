@@ -99,7 +99,7 @@ itcm:0x01ff8068 OS_IrqHandler_ThreadSwitch
 0x0200ee24 CARD_LockBackup          # CARDi_LockResource(id, 2)
 0x0200ee34 CARD_UnlockBackup
 0x0200f304 CARDi_RequestStreamCommand
-0x0200f3ec CARD_GetBackupTotalSize
+0x0200f3ec CARD_GetCurrentBackupType  # word 4 of the command block; the game compares its low byte with 1, 2, 3 (EEPROM, FLASH, FRAM)
 0x0200f414 CARD_IdentifyBackup
 0x0200f54c CARD_WaitBackupAsync     # tail to CARDi_WaitAsync
 0x0200f558 CARD_TryWaitBackupAsync
@@ -185,3 +185,4 @@ ov039:0x022bbf18 WM_SetEntry
 0x0200a190 PXI_Init                 # tail to PXI_InitFifo
 0x02005d30 OS_ReadOwnerOfLockWord
 0x020079d4 OS_CreateAlarm
+0x02006fe4 OSi_WaitVCount0          # IME 0, spins until VCOUNT is 0, IME back; the end of OS_Init

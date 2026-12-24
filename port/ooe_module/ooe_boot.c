@@ -285,8 +285,70 @@ static void Patch(void) {
     ooe_clear_code_cache(JUMP_PAGE, slot);
 }
 
+#define LINE_NS 63556ull // 2,130 cycles of the 33.51 MHz bus
+#define REG_VCOUNT (*(volatile unsigned short *)(PcAddress)0x04000006u)
+
+void pc_os_dispatch_irqs(void); // the SDK layer's (sdk/nitro/os/os_interrupt.c)
+void OS_Halt(void);
+
+// OS_Init ends with a spin until VCOUNT is 0, with interrupts off. The host stops a spin only every 5 ms, which on the
+// real clock kept missing that one line: the game never got past it
+void ooe_wait_vcount0(void) {
+    pc_host->hw_update();
+    unsigned int line = REG_VCOUNT;
+    for (int guard = 0; line != 0 && guard < 600; guard++) {
+        pc_host->hw_wait(pc_host->time_ns() + (263u - line) * LINE_NS);
+        pc_host->hw_update();
+        line = REG_VCOUNT;
+    }
+}
+
+// The movie (overlay 23, func_ov023_02224168): when the sound buffer is full, the decoder spins until the sound alarm's
+// interrupt has counted another block as played. The loop's last branch now goes through a wait for an interrupt
+#define MOVIE_SPIN 0x02224204u
+#define MOVIE_SPIN_END 0x02224224u
+
+void ooe_movie_wait(void) {
+    OS_Halt();
+}
+
+void ooe_movie_wait_veneer(void);
+__asm__(".text\n"
+        ".arm\n"
+        ".align 2\n"
+        ".globl ooe_movie_wait_veneer\n"
+        ".type ooe_movie_wait_veneer, %function\n"
+        "ooe_movie_wait_veneer:\n"
+        "    push {r0-r3, r12, lr}\n"
+        "    bl ooe_movie_wait\n"
+        "    pop {r0-r3, r12, lr}\n"
+        "    ldr pc, 1f\n"
+        "1:  .word 0x02224204\n");
+
+static unsigned int sMovieSlot;
+
+static void PatchMovieWait(void) {
+    volatile unsigned int *w = (volatile unsigned int *)(PcAddress)MOVIE_SPIN;
+    if (w[0] != 0xE5938098u || w[8] != 0x0AFFFFF6u) { // ldr r8, [r3, #0x98] / beq MOVIE_SPIN
+        char line[96];
+        snprintf(line, sizeof line, "ooe: overlay 23 isn't as expected (%08x %08x): the movie's wait stays a spin", w[0], w[8]);
+        pc_host->log(line);
+        return;
+    }
+    if (sMovieSlot == 0) {
+        sMovieSlot = sNextSlot;
+        sNextSlot += JUMP_SLOT;
+        FillSlot(sMovieSlot, MOVIE_SPIN_END, (const void *)ooe_movie_wait_veneer);
+        ooe_clear_code_cache(sMovieSlot, sMovieSlot + JUMP_SLOT);
+    }
+    w[8] = 0x0A000000u | (((sMovieSlot - MOVIE_SPIN_END - 8u) >> 2) & 0x00FFFFFFu);
+}
+
 // The library functions in an overlay (the wireless ones, in overlay 39), once it is in memory
 static void PatchOverlay(unsigned int overlay) {
+    if (overlay == 23u) {
+        PatchMovieWait();
+    }
     for (unsigned int i = 0; i < ooe_overlay_patch_count; i++) {
         if (ooe_overlay_patches[i].overlay == overlay) {
             PatchAt(ooe_overlay_patches[i].addr, sOverlaySlots + i * JUMP_SLOT);
@@ -302,11 +364,6 @@ static void PatchOverlay(unsigned int overlay) {
 // VCOUNT read is now a call: in the window it waits for line 225 as the DS's time would pass, taking the interrupts
 // as OS_Halt does, and gives the line then
 #define LOADER_VCOUNT_READ 0x020617FCu // ldrh r2, [r1] with r1 = 0x04000006
-#define LINE_NS 63556ull               // 2,130 cycles of the 33.51 MHz bus
-#define REG_VCOUNT (*(volatile unsigned short *)(PcAddress)0x04000006u)
-
-void pc_os_dispatch_irqs(void); // the SDK layer's (sdk/nitro/os/os_interrupt.c)
-
 unsigned int ooe_loader_vcount(void) {
     pc_host->hw_update();
     unsigned int line = REG_VCOUNT;
