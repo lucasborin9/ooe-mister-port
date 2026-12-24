@@ -11,6 +11,7 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 | Names | about 440 library functions; 112 entries patched to the layer in main and ITCM, 40 in overlay 39; none stubbed |
 | PC (qemu) | title, film, new game, prologue, first room, pause menu, saving and loading; 494 of 497 rooms start and run, no crash or missing call |
 | Speed (PC) | the heaviest rooms take the game's thread 9-10 ms at the median. PoR's worst took 10.9 there and 13.4 on the MiSTer |
+| Package | setup, `play.sh`, `measure` and `tour quick` run to the end on a mock SD card, the driver emulated. Only the warp room dips there (58.2 in its lowest 5 s) |
 | Touch | not needed in Shanoa's game; Albus's warp needs it |
 | MiSTer | **nothing has run on it yet** |
 
