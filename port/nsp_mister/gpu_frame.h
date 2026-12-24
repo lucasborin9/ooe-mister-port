@@ -15,6 +15,7 @@ typedef struct DosPlace {
 
 typedef struct DosGpuTimes {
     unsigned long long frames, software[2]; // frames drawn; those where engine A's, engine B's screen was software
+    int bands;                              // of the frame drawn last: lines with the same registers, more than one when a raster effect runs
     double draw2d, draw3d;                  // seconds of the drawing thread
     double plan, take;                      // seconds of the game's thread
     const char *reason[2];                  // why a screen was last drawn in software

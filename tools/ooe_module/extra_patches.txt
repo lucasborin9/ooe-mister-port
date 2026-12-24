@@ -71,3 +71,7 @@ CARDi_TryWaitAsync                  CARD_TryWaitBackupAsync
 CARDi_LockResource                  ooe_nothing
 CARDi_UnlockResource                ooe_nothing
 OSi_WaitVCount0                     ooe_wait_vcount0
+
+# Spins until the interrupt at the end of a display list's DMA clears a flag. The host sees the interrupt at once but
+# gives it to spinning code only every 5 ms: 12 ms a frame in Kalidus Channel (6:0:2). It waits for the interrupt now
+NNS_G3dGeWaitSendDL                 ooe_g3d_wait_send_dl

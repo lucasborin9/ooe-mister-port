@@ -66,7 +66,7 @@ flags = subprocess.run(["readelf", "-lW", str(a.folder / "nsp-armhf")], capture_
 code = re.search(r"LOAD\s+0x\w+ 0x(\w+) 0x\w+ 0x(\w+) 0x\w+ R E", flags)
 host_code = int(code[1], 16), int(code[1], 16) + int(code[2], 16)
 arm9 = game("symbols.txt", "itcm/symbols.txt")
-MAIN_END = 0x0219E000  # the overlays start past it
+MAIN_END = 0x021DD280  # the overlays start past it
 parts, functions, second = collections.Counter(), collections.Counter(), collections.Counter()
 for pc in pcs:
     core, pc = pc & 1, pc & ~1  # bit 0: the core

@@ -296,6 +296,7 @@ void dos_gpu_frame_run(void) {
     const double t0 = Now();
     s3d = 0;
     dos_gl_frame_start();
+    g_dos_gpu_times.bands = sJob.frame.bands;
     const int screenA = (sJob.frame.powcnt & 0x8000) ? 0 : 1;
     for (int i = 0; i < sJob.count; i++) {
         const DosPlace *place = &sJob.places[i];

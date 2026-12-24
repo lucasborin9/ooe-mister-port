@@ -250,6 +250,16 @@ void ooe_wait_vcount0(void) {
     }
 }
 
+// NitroSystem's NNS_G3dGeWaitSendDL (tools/ooe_module/extra_patches.txt): the display list's DMA is over when its
+// interrupt has cleared the flag.
+#define G3D_DMA_BUSY 0x0215579Cu
+
+void ooe_g3d_wait_send_dl(void) {
+    while (*(volatile unsigned int *)(PcAddress)G3D_DMA_BUSY != 0) {
+        OS_Halt();
+    }
+}
+
 // The movie (overlay 23, func_ov023_02224168): when the sound buffer is full, the decoder spins until the sound alarm's
 // interrupt has counted another block as played. The loop's last branch now goes through a wait for an interrupt
 #define MOVIE_SPIN 0x02224204u
@@ -350,6 +360,8 @@ static void PatchUnlocks(void) {
 #define LOAD_OVERLAY 0x02032DD8u
 #define SAVE_DATA 0x02100144u
 #define PLAYER_STATS 0x021002B0u // level, -, HP, max HP, MP, max MP, hearts, max hearts, glyphs Y, X, back, union
+#define GLYPH_SLEEVE 0x02100342u // 0 to 2; the sleeves follow the stats, 0x12 bytes each
+#define BUTTON_MAP 0x0210068Cu   // the buttons of glyphs Y, X and back, jump, ..., as the title screen sets them
 #define PLAYER_PLACE 0x021006C0u // X, Y, Z (20.12), area, sector, room
 #define TOP_SCREEN 0x0210078Du   // 5 the map, 8 Wygol's
 #define GAME_MODE 0x02100790u    // 0 Shanoa, 1 Albus, 2 Boss Rush
@@ -378,14 +390,13 @@ int ooe_test_room_state(void) {
         ((int (*)(int, unsigned int))(PcAddress)LOAD_SAVE)(sTestFile - 1, SAVE_DATA);
     } else {
         ((void (*)(unsigned int))(PcAddress)NEW_FILE)(SAVE_DATA);
+        static const unsigned short kButtons[7] = {0x800, 0x400, 0x100, 2, 1, 0x200, 4};
+        for (unsigned int i = 0; i < 7; i++) {
+            U16(BUTTON_MAP + 2u * i) = kButtons[i];
+        }
+        U16(BUTTON_MAP + 14u) = 0x101; // two options, on in a new game
         U16(PLAYER_STATS) = 30;
         U16(PLAYER_STATS + 6u) = 600, U16(PLAYER_STATS + 10u) = 300, U16(PLAYER_STATS + 14u) = 200;
-        for (int i = 0; i < 3; i++) {
-            static const unsigned char offset[3] = {0x10, 0x12, 0x16};
-            if (sTestGlyphs[i] >= 0) {
-                U16(PLAYER_STATS + offset[i]) = (unsigned short)sTestGlyphs[i];
-            }
-        }
         if (sTestCharacter != 0) {
             U8(CHARACTER) = (unsigned char)sTestCharacter;
             U8(GAME_MODE) = sTestCharacter == 4;
@@ -429,8 +440,9 @@ static int Affine(unsigned int base) {
 
 // Once a second, whether the test counts: the room, the game's state, the player, the boss-fight flag and the entities
 // alive. At frame 270 after the room's start also what the display did since frame 150, to choose rooms for the tour
+extern unsigned int pc_snd_channel_status(void);
 static void TestRoomReport(void) {
-    static unsigned int since, blend, fog, affine;
+    static unsigned int since, blend, fog, affine, channels;
     unsigned int frame = ++since;
     char line[200];
     if (frame % 60u == 0) {
@@ -445,13 +457,26 @@ static void TestRoomReport(void) {
     }
     if (frame >= 150u && frame < 270u) {
         unsigned int main = (U16(0x04000050u) >> 6) & 3u, sub = (U16(0x04001050u) >> 6) & 3u;
+        unsigned int sounding = (unsigned int)__builtin_popcount(pc_snd_channel_status() & 0xFFFFu);
+        channels = sounding > channels ? sounding : channels;
         blend |= (main == 1u ? 1u : main != 0u ? 2u : 0u) | (sub == 1u ? 4u : sub != 0u ? 8u : 0u);
         fog |= (U16(0x04000060u) >> 7) & 1u;
         affine |= (unsigned int)Affine(0x04000000u) | (unsigned int)Affine(0x04001000u) << 1;
     } else if (frame == 270u) {
-        snprintf(line, sizeof line, "ooe-scan: %d:%d:%d blend %x fog %u affine %u", sTestArea, sTestSector, sTestRoom,
-                 blend, fog, affine);
+        snprintf(line, sizeof line, "ooe-scan: %d:%d:%d blend %x fog %u affine %u channels %u", sTestArea, sTestSector, sTestRoom,
+                 blend, fog, affine, channels);
         pc_host->log(line);
+    }
+}
+
+// The test glyphs, equipped and in the sleeve in use. Kept so: loading the room empties the slots
+static void EquipTestGlyphs(void) {
+    static const unsigned char slot[3] = {0x10, 0x12, 0x16};
+    unsigned int sleeve = PLAYER_STATS + 0x12u * (U8(GLYPH_SLEEVE) + 1u);
+    for (unsigned int i = 0; i < 3; i++) {
+        if (sTestGlyphs[i] >= 0) {
+            U16(PLAYER_STATS + slot[i]) = U16(sleeve + slot[i]) = (unsigned short)sTestGlyphs[i];
+        }
     }
 }
 
@@ -462,6 +487,9 @@ void pc_debug_vblank(void) {
         return;
     }
     TestRoomReport();
+    if (U32(GAME_STATE) == 8u) {
+        EquipTestGlyphs();
+    }
     for (unsigned int i = 0; i < 3; i++) {
         unsigned int at = PLAYER_STATS + 4u + i * 4u;
         if (U16(at + 2u) != 0) {

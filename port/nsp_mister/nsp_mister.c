@@ -275,14 +275,15 @@ static void DrawAndSwap(void) {
     sLateFrames += lastSwap != 0 && done - lastSwap > 0.025;
     lastSwap = done;
     if (sLog.file != NULL) {
-        fprintf(sLog.file, "%u,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%llu,%llu,%llu,%.1f,%llu,%llu,%llu,%llu\n", sLog.frame,
+        fprintf(sLog.file, "%u,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%llu,%llu,%llu,%.1f,%llu,%llu,%llu,%llu,%d,%llu\n", sLog.frame,
                 done * 1e3, sLog.game * 1e3, sLog.waited * 1e3, (t0 - begun) * 1e3, (ThreadCpu() - cpu) * 1e3,
                 (done - t0) * 1e3, (g_dos_gpu_times.draw2d - times.draw2d) * 1e3,
                 (g_dos_gpu_times.draw3d - times.draw3d) * 1e3, g_dos_gl_stats[2] - stats3d[2],
                 g_dos_gl_stats[1] - stats3d[1], g_dos_gl_stats[3] - stats3d[3],
                 (double)(g_dos_gl_uploaded_texels - stats3d[5]) / 1000, g_dos_gl_cache_flushes - stats3d[6],
                 g_dos_gl_stencil_frames - stats3d[4], g_g2gl_stats.tileDecodes - stats2d.tileDecodes,
-                g_g2gl_stats.spriteDecodes - stats2d.spriteDecodes);
+                g_g2gl_stats.spriteDecodes - stats2d.spriteDecodes, g_dos_gpu_times.bands,
+                (unsigned long long)(g_dos_gpu_times.software[0] + g_dos_gpu_times.software[1]));
         if (sLog.frame % 600 == 0) {
             fflush(sLog.file);
         }
@@ -324,7 +325,7 @@ static void LogFrame(void) {
         if (file != NULL && (sLog.file = fopen(file, "w")) != NULL) {
             setvbuf(sLog.file, NULL, _IOFBF, 1 << 16);
             fprintf(sLog.file, "frame,swapped_ms,game_cpu_ms,waited_ms,draw_ms,draw_cpu_ms,swap_ms,draw2d_ms,draw3d_ms,polygons,"
-                                "draws3d,uploads,texels_k,cache_flushes,stencil,tiles,sprites\n");
+                                "draws3d,uploads,texels_k,cache_flushes,stencil,tiles,sprites,bands,software\n");
         }
     }
     if (sLog.file != NULL) {

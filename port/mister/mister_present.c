@@ -38,7 +38,7 @@
 //                               right stick for the touch screen)
 //   ooe-mister: L2 held is the touch screen instead of a peek: the bottom screen in the main place, the right stick
 //                               moving the host's touch cursor (drawn there) and R2 touching where it is. OoE needs it
-//                               to draw a new game's emblem (START skips it, ooe_boot.c) and in the Sisters mode. R2 alone peeks
+//                               for Albus's warp; Shanoa's game never needs it. R2 alone peeks
 // The driver's own overlay (frame rate, CPU and GPU time) is PND_HUD=1 in the start script.
 
 #include "mister_present.h"
