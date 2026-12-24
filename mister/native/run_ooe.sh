@@ -204,9 +204,9 @@ elif [ "$SECS" = tour ]; then
     # Frames 300 on: the average, the lowest 5 seconds, the game thread's median and 99 %, the late frames by cause
     # (as tools/frame_times.py), the sound's gaps after the first 5 s, and what stopped the place or makes it not count
     if [ -s "$WORK/frames" ]; then
-      awk -F, '$1 >= 300 { print $3 }' "$WORK/frames" | sort -n > "$WORK/cpu"
+      awk -F, 'NR > 1 && $1 >= 300 { print $3 }' "$WORK/frames" | sort -n > "$WORK/cpu"
       CPU=$(awk '{ v[NR] = $1 } END { if (NR) printf "%5.1f %5.1f", v[int(NR / 2) + 1], v[int(NR * 99 / 100) + 1] }' "$WORK/cpu")
-      TIMES=$(awk -F, '$1 >= 300 && NF > 6 { if (n++) { d = $2 - p; if (d > 25) { if ($3 > 16.7) g++; else if ($5 > 14) w++; else o++ } } else s = $2
+      TIMES=$(awk -F, 'NR > 1 && $1 >= 300 && NF > 6 { if (n++) { d = $2 - p; if (d > 25) { if ($3 > 16.7) g++; else if ($5 > 14) w++; else o++ } } else s = $2
           p = $2; t[n] = $2; if (n > 300) { f = 300000 / (t[n] - t[n - 300]); if (!lo || f < lo) lo = f } }
         END { if (n > 1) printf "%5.1f %5.1f late %d/%d/%d", (n - 1) * 1000 / (p - s), lo, g, w, o }' "$WORK/frames")
       GAPS=$(tail -n +$((AT + 1)) "$LOG" | awk '/sound gaps/ { sub(/.*sound gaps /, ""); v = $1 + 0; if (!n++) a = v; b = v } END { print b - a }')

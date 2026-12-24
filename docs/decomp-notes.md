@@ -57,7 +57,7 @@ OoE's engine was built by a newer Metrowerks compiler, so nothing matches as tex
 | Strip drawer | missing; largest candidate 0x02029A64 (673 instructions) |
 | Touch sampler, emblem loader | missing |
 
-To be found by profile if the speed asks for it. All game-code patches stay off (`OOE_GAME_PATCHES 0`).
+To be found by profile if the speed asks for it. PoR's game-code patches are out of the module.
 
 ## First boot on the PC (step 4)
 The title, movie, menus, a new game, the first room, the pause menu and saving work, on the fixed clock; boot, logos and
@@ -76,8 +76,8 @@ movie also on the real one. Faults, in the order found:
    set. The main thread waited for a sound alarm, which only a tick sends. Interrupts now stay masked in the tick. DoS and
    PoR have the same fault, hidden because their main thread always sleeps soon.
 
-`tools/decomp/spinscan.py` lists every loop that only reads memory. The others are DMA waits (the host finishes those at
-once), list searches, or wireless and sleep waits that interrupts end.
+`tools/decomp/spinscan.py` lists every loop that only reads memory. The others are DMA waits (the host finishes the
+transfer at once, but a flag cleared by its interrupt can wait 5 ms: step 7), list searches, or wireless and sleep waits that interrupts end.
 
 - **Save files:** three, of 0x690 bytes at 0x1E8 + n * 0x690. The file in use is the byte at 0x021007D4.
 - **Test room** (`OOE_TEST_ROOM`): file 0 is a new game's data from the game's own setup (0x020AC3E4), so every boss is alive.
@@ -133,3 +133,12 @@ Found by reading the code. In play only the title and name entry were tried.
   clock can't do that, so nothing ships with the real one.
 - **Fades of only some layers are drawn in software** (`g2gl_unsupported`): the boot, the film, fades in dialogue, and 7 to 9
   frames each time the pause menu or the map opens or closes; doors don't. To measure on the MiSTer in a heavy room.
+
+## The package (step 8)
+- `launcher.txt` still named PoR's shortcut, so the menu entry would have started nothing. Found by reading it, not by a test:
+  the container can't check what MiSTer's main program does with the shortcut.
+- **False hangs under the profiler:** the watchdog counted ten `sleep(1)` as 10 s, but the profiler's signal ends a sleep early. During one
+  slow software picture it ended healthy runs: 11 of 36 starts under qemu, and `measure` at frame 6402. It now goes by the clock:
+  0 of 60, and real stops are still caught. PoR's and DoS's `nsp_mister.c` have the same code.
+- **Tested on a mock SD card in the container** (the package's own scripts, the ARM programs under qemu, Pinedra's driver
+  emulated): the setup finds, checks and copies the ROM and can run twice, `play.sh`, `measure`, `tour quick`.
