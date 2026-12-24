@@ -82,3 +82,18 @@ once), list searches, or wireless and sleep waits that interrupts end.
 - **Save files:** three, of 0x690 bytes at 0x1E8 + n * 0x690. The file in use is the byte at 0x021007D4.
 - **Test room** (`OOE_TEST_ROOM`): file 0 is a new game's data from the game's own setup (0x020AC3E4), so every boss is alive.
 - **Rooms:** 497 in 46 sectors (`tools/ooe_rooms.py`). The sector lists are in overlay 19, most room headers in overlay 22.
+
+## Touch (step 6)
+**Shanoa's game never needs the touch screen.** Everything that reads it goes through one block at 0x02101124 (held, just
+touched, x, y), filled each frame by 0x020282E0 (called from `main`). Its readers:
+
+| Function | What | Needed? |
+|---|---|---|
+| ov020 0x02201E28, 0x022040AC | title menus, name entry | no: played through with the pad (START goes to OK) |
+| 0x02045370, 0x02045A58, 0x02044810, ov022 0x0223BDD8 | pause and world map, map markers | the pad's buttons are read beside it (not each tried) |
+| 0x0208259C, 0x020829DC | two of Shanoa's summons (they use the EXP of Fidelis Alate and Noctua): held touch picks their target | no: without a touch they find a target themselves |
+| ov019 0x0221CFF0, 0x0221CE7C | a pointer that follows the stylus and draws the village cats: the catnip of Arma Felix | no, a toy |
+| 0x020475B8 (only when the character is 4) | **Albus's warp** to the touched place | yes, in Albus mode: PoR's touch mode (L2, right stick, R2) |
+| 0x020372D8 | a room picker on the map (B lists the areas, a touch warps); seems a debug screen | not reached in play |
+
+Found by reading the code. In play only the title and name entry were tried.
