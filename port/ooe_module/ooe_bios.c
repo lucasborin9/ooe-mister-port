@@ -14,7 +14,7 @@ typedef unsigned long long u64;
 void OS_Halt(void);
 
 // DTCM's last words hold the interrupt check flags that the SDK's IRQ handling sets and IntrWait waits on
-#define INTR_CHECK (*(volatile u32 *)0x027c3ff8u)
+#define INTR_CHECK (*(volatile u32 *)0x027e3ff8u)
 
 // IntrWait(discard, mask): waits until one of the interrupts in mask has happened since (or, with discard 0, before)
 void ooe_bios_intr_wait(u32 discard, u32 mask) {
@@ -205,7 +205,7 @@ void ooe_dma_set_params(u32 no, u32 src, u32 dest, u32 ctrl) {
     StartDma(no, src, dest, ctrl);
 }
 
-// WM_ReadStatus at the game's size of WMStatus: SDK 3.1's is 0x7C0 bytes (DoS's 2.0: 0x7B8), what OoE's own copies. The layer's is
+// WM_ReadStatus at the game's size of WMStatus: SDK 4.1's is 0x7D0 bytes (3.1: 0x7C0, 2.0: 0x7B8), what OoE's own copies. The layer's is
 // SDK 4.2's, larger: copied whole, it overran the buffer that DoS's wireless shutdown keeps on its stack. The
 // game reads the state, the first field, which both have in the same place
 const void *WMi_GetStatusAddress(void);
@@ -214,7 +214,7 @@ int ooe_wm_read_status(void *status) {
         return 6; // WM_ERRCODE_INVALID_PARAM
     }
     const unsigned char *from = WMi_GetStatusAddress();
-    for (unsigned int i = 0; i < 0x7c0u; i++) {
+    for (unsigned int i = 0; i < 0x7d0u; i++) {
         ((unsigned char *)status)[i] = from[i];
     }
     return 0;

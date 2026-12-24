@@ -30,9 +30,15 @@ import libsplit  # noqa: E402
 
 IO_LO, IO_HI = 0x04000000, 0x04FFFFFF
 # Where the libraries start in main and in ITCM: DoS by default, another game through LIB_START and ITCM_LIB_START
-# in the environment (Order of Ecclesia: 0x0208A238, docs/decomp-notes.md)
+# in the environment (Portrait of Ruin: 0x0208A238, docs/decomp-notes.md)
 LIB_START = int(os.environ.get("LIB_START", "0x0204FD54"), 16)
 ITCM_LIB_START = int(os.environ.get("ITCM_LIB_START", "0x01FFE0B0"), 16)
+# Or, where the libraries are no suffix of main (Order of Ecclesia links the SDK first, then the game, then NitroSystem,
+# and WM in an overlay): LIB_RANGES="main:0x02000DDC-0x02024900,ov039:0x022B73A0-0x022C1FE0"
+LIB_RANGES = [(m, *(int(x, 16) for x in r.split("-"))) for m, r in
+              (p.split(":") for p in os.environ.get("LIB_RANGES", "").split(",") if p)]
+# The reference sets, the first that has a function is the one compared
+REF_SETS = os.environ.get("REF_SETS", "pdsdk,pdnns,sdk,nns,msl").split(",")
 
 
 # ---- Sources, from clang's assembly --------------------------------------------------------------------------------
@@ -48,7 +54,7 @@ def source_features(libref):
     feats = {}
     order = {}
     seen = collections.Counter()
-    for lib in ("pdsdk", "pdnns", "sdk", "nns", "msl"):
+    for lib in REF_SETS:
         d = os.path.join(libref, lib)
         if not os.path.isdir(d):
             continue
@@ -148,6 +154,9 @@ def dos_features(asm_dir, config_dir):
     game_start = addr["main"]
 
     def is_lib(n):
+        if LIB_RANGES:
+            return (mod[n] == "main" and addr[n] < game_start) or any(
+                mod[n] == m and lo <= addr[n] < hi for m, lo, hi in LIB_RANGES)
         if mod[n] == "main":
             return addr[n] >= LIB_START or addr[n] < game_start
         if mod[n] == "itcm":

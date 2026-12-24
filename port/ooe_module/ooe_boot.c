@@ -17,13 +17,13 @@
 // found in OoE and its first words are checked
 #define OOE_GAME_PATCHES 0
 
-// Order of Ecclesia (USA, ACBE) as the decomp config describes it (decomp/extracted/arm9/arm9.yaml, decomp/config/arm9)
-#define GAME_CODE 0x45424341u    // "ACBE"
-#define MODULE_PARAMS 0x02000b5cu // build_info: autoload list, its end, autoload data, BSS start and end
-#define CRT0_INIT 0x020be288u     // the C runtime's setup that crt0 calls
-#define CRT0_STARTUP 0x02000b58u  // NitroStartUp, empty in OoE
-#define CRT0_SINIT 0x020be3ecu    // the static initializers
-#define GAME_MAIN 0x02000c3cu     // the game's NitroMain
+// Order of Ecclesia (USA, YR9E) as the decomp config describes it (decomp/extracted/arm9/arm9.yaml, decomp/config/arm9)
+#define GAME_CODE 0x45395259u    // "YR9E"
+#define MODULE_PARAMS 0x02000ba0u // build_info: autoload list, its end, autoload data, BSS start and end
+#define CRT0_INIT 0x020247b4u     // the C runtime's setup that crt0 calls
+#define CRT0_STARTUP 0x02000b98u  // NitroStartUp, empty
+#define CRT0_SINIT 0x02024890u    // the static initializers
+#define GAME_MAIN 0x02000c78u     // the game's NitroMain
 
 #define JUMP_PAGE 0x01ff0000u
 #define JUMP_PAGE_SIZE 0x1fb0u // then the host's command call (HOST_COMMAND), the unlock setting (SETTING_UNLOCK), the host's port writer (HOST_PORT_WRITE) and the test room setting (SETTING_TEST_ROOM); the page from 0x2000 is the host's (port/nsp_mister/gx_ports.c)
@@ -83,10 +83,32 @@ void ooe_redirect_gx_ports(unsigned int start, unsigned int end) {
     }
 }
 
+// Three functions of the SDK reach a port from a base that isn't one (tools/decomp/portscan.py): VRAMCNT_E and _A from
+// 0x04000000 and DISP3DCNT, SWAP_BUFFERS from DISP3DCNT. Their base moves to the alias, which passes every register on
+static void RedirectBases(void) {
+    static const struct {
+        unsigned int at, was, now;
+    } bases[] = {
+        {0x02003280u, 0xE3A02301u, 0xE3A0240Bu},             // GX_SetBankForSubBGExtPltt's kind: mov r2, #0x4000000
+        {0x02003580u, 0x04000060u, 0x04000060u + GX_ALIAS}, // GX_SetBankForTex
+        {0x020278A0u, 0x04000060u, 0x04000060u + GX_ALIAS}, // the game's 3D setup
+    };
+    for (unsigned int i = 0; i < sizeof bases / sizeof bases[0]; i++) {
+        volatile unsigned int *w = (volatile unsigned int *)(PcAddress)bases[i].at;
+        if (*w != bases[i].was) {
+            char line[80];
+            snprintf(line, sizeof line, "ooe: %08x holds %08x, not a register base", bases[i].at, *w);
+            pc_host->log(line);
+        } else {
+            *w = bases[i].now;
+        }
+    }
+}
+
 // Where the ROM's overlays go in memory, from its overlay table: that is how an overlay that has just been loaded is
 // told from data (ooe_bios.c). FS_ClearOverlayImage invalidates the instruction cache before the overlay is read, so
 // that is too early to change its code; FS_StartOverlay flushes exactly the overlay's image once it is in place
-#define MAX_OVERLAYS 128u // OoE has 119
+#define MAX_OVERLAYS 128u // OoE has 86
 static struct {
     unsigned int start, size;
 } sOverlays[MAX_OVERLAYS];
@@ -159,6 +181,7 @@ static void PatchEmblem(void) {
 
 static int sTestArea;
 static void PatchTestRoom(void);
+static void PatchOverlay(unsigned int overlay);
 
 int ooe_is_overlay(unsigned int start, unsigned int size) {
     for (unsigned int i = 0; i < sOverlayCount; i++) {
@@ -167,6 +190,7 @@ int ooe_is_overlay(unsigned int start, unsigned int size) {
             char line[64];
             snprintf(line, sizeof line, "ooe: overlay %u loaded", i);
             pc_host->log(line);
+            PatchOverlay(i);
             if (OOE_GAME_PATCHES && i == 25u && start <= EMBLEM_STATE3_CALL && EMBLEM_BLANK_CHECK + 0x3Cu <= start + size) {
                 PatchEmblem();
             }
@@ -225,30 +249,49 @@ static void PatchThumb(unsigned int addr, unsigned int slot) {
     h[1] = (unsigned short)(0x9000u | (j1 << 13) | (j2 << 11) | imm11);
 }
 
+static void PatchAt(unsigned int addr, unsigned int slot) {
+    if (addr & 1) {
+        PatchThumb(addr & ~1u, slot);
+    } else {
+        PatchArm(addr, slot);
+    }
+}
+
+// A jump slot to the module's fn, for ARM or Thumb code
+static void FillSlot(unsigned int slot, unsigned int addr, const void *fn) {
+    volatile unsigned int *w = (volatile unsigned int *)(PcAddress)slot;
+    // Thumb: LDR.W PC, [PC, #0] (the slot is word aligned, so PC + 4 is the word). ARM: LDR PC, [PC, #-4]
+    w[0] = (addr & 1) ? 0xf000f8dfu : 0xe51ff004u;
+    w[1] = (unsigned int)(PcAddress)fn;
+}
+
+static unsigned int sOverlaySlots; // the first overlay patch's slot
+
 static void Patch(void) {
     unsigned int slot = JUMP_PAGE;
-    for (unsigned int i = 0; i < ooe_patch_count; i++) {
-        const OoePatch *p = &ooe_patches[i];
-        if (slot + JUMP_SLOT > JUMP_PAGE + JUMP_PAGE_SIZE) {
-            Fail("ooe: the jump page is full");
-            return;
-        }
-        volatile unsigned int *w = (volatile unsigned int *)(PcAddress)slot;
-        if (p->addr & 1) {
-            // Thumb: LDR.W PC, [PC, #0], the target after it (the slot is word aligned, so PC + 4 is the word)
-            w[0] = 0xf000f8dfu;
-            w[1] = (unsigned int)(PcAddress)p->fn;
-            PatchThumb(p->addr & ~1u, slot);
-        } else {
-            // ARM: LDR PC, [PC, #-4], the target after it
-            w[0] = 0xe51ff004u;
-            w[1] = (unsigned int)(PcAddress)p->fn;
-            PatchArm(p->addr, slot);
-        }
-        slot += JUMP_SLOT;
+    if (slot + (ooe_patch_count + ooe_overlay_patch_count) * JUMP_SLOT > JUMP_PAGE + JUMP_PAGE_SIZE) {
+        Fail("ooe: the jump page is full");
+        return;
+    }
+    for (unsigned int i = 0; i < ooe_patch_count; i++, slot += JUMP_SLOT) {
+        FillSlot(slot, ooe_patches[i].addr, ooe_patches[i].fn);
+        PatchAt(ooe_patches[i].addr, slot);
+    }
+    sOverlaySlots = slot;
+    for (unsigned int i = 0; i < ooe_overlay_patch_count; i++, slot += JUMP_SLOT) {
+        FillSlot(slot, ooe_overlay_patches[i].addr, ooe_overlay_patches[i].fn);
     }
     sNextSlot = slot;
     ooe_clear_code_cache(JUMP_PAGE, slot);
+}
+
+// The library functions in an overlay (the wireless ones, in overlay 39), once it is in memory
+static void PatchOverlay(unsigned int overlay) {
+    for (unsigned int i = 0; i < ooe_overlay_patch_count; i++) {
+        if (ooe_overlay_patches[i].overlay == overlay) {
+            PatchAt(ooe_overlay_patches[i].addr, sOverlaySlots + i * JUMP_SLOT);
+        }
+    }
 }
 
 // The streaming thread's pacing (func_020614F0, the loop over its 32 jobs, at the lowest priority). It reads card
@@ -795,6 +838,7 @@ void NitroMain(void) {
     ReadOverlayTable();
     ooe_redirect_gx_ports(0x01ff8000u, 0x02000000u);
     ooe_redirect_gx_ports(Read32(0x28), Read32(0x28) + Read32(0x2c));
+    RedirectBases();
     Patch();
 #if OOE_GAME_PATCHES
     PatchLoader();

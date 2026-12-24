@@ -31,45 +31,42 @@ DC_InvalidateRange                  ooe_cache_nothing
 DC_StoreRange                       ooe_cache_nothing
 DC_WaitWriteBufferEmpty             ooe_cache_nothing
 
-# SDK 3.1's WMStatus is 0x7C0 bytes (what the game's WM_ReadStatus copies); SDK 4.2's is larger (it overran DoS's
+# SDK 4.1's WMStatus is 0x7D0 bytes (what the game's WM_ReadStatus copies); a larger one overran DoS's
 # buffer on its stack)
 WM_ReadStatus                       ooe_wm_read_status
 
-# The GBA slot's CTRDG_Init (0x020B019C) waits on the ARM7's CTRDG service, which NitroSDK-PC's ARM7 doesn't have
+# The GBA slot's CTRDG_Init (0x02015398) waits on the ARM7's CTRDG service, which NitroSDK-PC's ARM7 doesn't have
 CTRDG_Init                          ooe_ctrdg_init
 
 # The game's variables that NitroSDK-PC's SDK layer uses ("data NAME ADDRESS"), unnamed in the decomp
-#OFF data OSi_ThreadInfo                 0x021c9e6c   # OSi_RescheduleThread (0x0209B91C): +2 irqDepth, +0xC switchCallback (SDK 3)
-#OFF data OSi_IrqThreadQueue             0x027c15e0   # DTCM, the queue OS_WaitIrq (0x0209A348) sleeps on
-#OFF data OS_IRQTable                    0x027c1580   # DTCM, OS_SetIrqFunction's (0x0209A728) table
+data OSi_ThreadInfo                 0x020f6c08   # OS_LockMutex, OSi_RescheduleThread (0x0200604C): +2 irqDepth, +4 current, +8 list
+data OSi_IsThreadInitialized        0x020f6bf0   # OS_IsThreadAvailable (0x0200625C) returns it
+data OSi_IrqThreadQueue             0x027e1040   # DTCM, the queue OS_WaitIrq (0x0200560C) sleeps on
+data OS_IRQTable                    0x027e0000   # DTCM, OS_SetIrqFunction's (0x020057A4) table
 
 # Logged on the way to the SDK layer's, to tell which check of the game's failed
 OS_Terminate                        ooe_os_terminate
 
-# CP15 reads (privileged): what the hardware holds after NitroSDK's start
-OS_GetProtectionRegion1             ooe_os_get_protection_region1
-
-# The GBA slot, empty: the header read and the cartridge test answer as for no cartridge
-#OFF 0x020afd30                          ooe_ctrdg_none   # reads the header from 0x08000000 for the CTRDG queries (DoS 0x0206B150, same code)
-CTRDG_IsAgbCartridge                ooe_ctrdg_none
-
-# Starting a DMA channel (MIi_DmaSetParams and its _wait and _noInt variants, in ITCM): the transfer done at once.
-# The same code as DoS's, 0x38 bytes higher
-#OFF 0x01ffe294                          ooe_dma_set_params   # _wait_noInt; both waits put a dummy on channel 0 after it
-#OFF 0x01ffe2f4                          ooe_dma_set_params   # _noInt
-#OFF 0x01ffe32c                          ooe_dma_set_params   # _wait
-#OFF 0x01ffe3a0                          ooe_dma_set_params   # callbacks: the DMA's interrupt, or the 3D FIFO's
-
-# The game's backup wait (named CARDi_WaitAsync; SDK 3's CARD_WaitBackupAsync wraps it): sleeps while busy (flag 4) and
-# returns result == success. As in DoS (0x02067D7C), the layer's wait stands in, since the layer's request sets the
-# layer's state, not the game's
-#OFF 0x020a5db4                          CARD_WaitBackupAsync
-
-# CP15's data access permissions (privileged), which SDK 3's OS_InitArenaEx sets: the module's memory has no regions
+# CP15: whole caches (the card's DMA and the reset), and the data access permissions that OS_InitArenaEx sets
+IC_InvalidateAll                    ooe_ic_invalidate_all
+DC_InvalidateAll                    ooe_cache_nothing
 OS_SetDPermissionsForProtectionRegion   ooe_cache_nothing
 
-# The card's locks: the SDK layer's are no-ops (one owner, no ARM7 to share the card with), and SDK 3 inlines
-# CARD_LockBackup into the game's own CARDi_LockResource while CARD_UnlockBackup goes to the layer: with the game's lock
-# taken and never released, the next save stopped in CARDi_LockResource. Both of the game's are no-ops too
+# The GBA slot, empty: the header read and the cartridge test answer as for no cartridge
+CTRDGi_InitModuleInfo               ooe_ctrdg_none
+CTRDG_IsAgbCartridge                ooe_ctrdg_none
+
+# Starting a DMA channel (the four starters in ITCM): the transfer done at once
+MIi_DmaSetParams                    ooe_dma_set_params
+MIi_DmaSetParams_wait               ooe_dma_set_params
+MIi_DmaSetParams_noInt              ooe_dma_set_params
+MIi_DmaSetParams_wait_noInt         ooe_dma_set_params
+
+# The game's card waits, which look at the game's own card state: the layer's requests set the layer's
+CARDi_WaitAsync                     CARD_WaitBackupAsync
+CARDi_TryWaitAsync                  CARD_TryWaitBackupAsync
+
+# The card's locks: the SDK layer's are no-ops (one owner, no ARM7 to share the card with), so the game's must be too:
+# in PoR the lock was the game's and the unlock the layer's, and the next save waited for ever
 CARDi_LockResource                  ooe_nothing
 CARDi_UnlockResource                ooe_nothing

@@ -47,3 +47,32 @@ strcat
 strncmp
 strncpy
 strnicmp
+
+# OoE: more names than PoR had, for the same reasons: the locks and alarms are the game's own state, on its own tick
+OS_InitLock
+OS_UnLockCard
+OS_UnLockCartridge
+OS_GetTick
+OS_IsTickAvailable
+OS_SetAlarm
+OS_CancelAlarm
+OS_IsThreadAvailable
+OSi_ReferSymbol
+WM_GetNextTgid
+# The interrupt handlers never run: the host calls the game's handlers from OS_IRQTable
+OS_IrqHandler
+OS_IrqHandler_ThreadSwitch
+# The FIFO's receive handler is reached through the layer's PXI
+PXIi_HandlerRecvFifoNotEmpty
+# More of the C library, plain code
+memcpy
+memset
+strcmp
+strcpy
+stricmp
+strstr
+strtol
+strtoul
+qsort
+sprintf
+snprintf

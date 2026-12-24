@@ -14,7 +14,7 @@ blanks addresses, labels and names. Matching runs in four passes:
 Passes repeat until nothing new is found. Each name is then checked against its callees: those already named on the
 OoE side must be the DoS function's callees.
 
-    python3 -I tools/decomp/dosmatch.py <OoE dis dir> <DoS dis dir> --ooe-config decomp/config/arm9
+    python3 -I tools/decomp/dosmatch.py <OoE dis dir> <DoS dis dir> --config decomp/config/arm9
         --dos-config <DoS>/decomp/config/arm9 [--glue <DoS glue.txt>] [--out names.txt] [--pairs pairs.txt]
 
 --out writes apply_libnames.py's format ("address name evidence score need|lib object check"); --pairs every DoS
@@ -66,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ooe_asm")
     ap.add_argument("dos_asm")
-    ap.add_argument("--ooe-config", required=True)
+    ap.add_argument("--config", required=True)
     ap.add_argument("--dos-config", required=True)
     ap.add_argument("--glue")
     ap.add_argument("--near", type=float, default=0.85)

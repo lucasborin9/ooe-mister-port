@@ -21,3 +21,40 @@ ROM data is kept here.
   2.0. NitroSDK-PC's layer and ntrtwl's sources are 4.2, so OoE is the closest of the three games to the layer.
 - **Strings in main:** `[SDK+NINTENDO:DWC2.2.30000.070824.2002_DWC_2_2]`, `[SDK+NINTENDO:WiFi2.1.30003.0709200229]`,
   `[SDK+UBIQUITOUS:CPS]`, `[SDK+UBIQUITOUS:SSL]`, `[SDK+NINTENDO:BACKUP]`, `[SDK+Actimagine:VX]`. One movie, `mv/vamp.vx`.
+
+## Naming (`tools/decomp/name_ooe.sh`, step 3)
+440 library functions named, everything a hand-read or a compared match; dsd's `delink` and `lcf` still pass.
+
+| Source | Names | How |
+|---|---|---|
+| Read by hand (`libnames_manual_ooe.txt`, evidence beside each) | 176 | registers, constants, callers, WM_APIIDs |
+| PoR | 198 | 144 exact, 6 near, 46 by calls from matched code, 2 by order |
+| DoS | 15 | 1 exact, 2 near, 12 by calls |
+| pokediamond (SDK 3.2) | 51 | 19 exact, 32 from its assembly |
+
+- **Used by the port:** 150 functions are patched to the layer, 110 in main and ITCM, 40 in overlay 39. The gaps against
+  PoR's list were closed one at a time. `tools/ooe_module/privcheck.py` finds no reachable CP15 instruction, BIOS call or
+  swp left unpatched (only crt0's three semihosting calls, which the module replaces).
+- **Matches under 5 instructions are not taken**: several were wrong (0x02006A68 is OS_GetConsoleType, not
+  OS_ReadMessage). Those functions are named by hand.
+- **WM is in overlay 39** (0x022B73A0), at the same address as boss overlays. Its patches go in when that overlay is
+  loaded. All 26 command functions were proved by the WM_APIID each sends. WMStatus is 0x7D0 bytes.
+- **Library order in main:** SDK 0x02000DDC – 0x02024900, the game to 0x0208D700, then NNS, touch, WiFi and DWC.
+
+### Ports reached from a base in another register
+The literal redirect misses these (`portscan.py`): 0x02003214 (VRAMCNT_E), 0x020033C0 (VRAMCNT_A), 0x020277E0
+(SWAP_BUFFERS). `RedirectBases` in `ooe_boot.c` moves their base after checking the word it replaces.
+
+### PoR's patched game functions: all missing
+OoE's engine was built by a newer Metrowerks compiler, so nothing matches as text, and the similarity search
+(`findlike.py`) finds nothing alike either.
+
+| PoR's patch | In OoE |
+|---|---|
+| Voice streaming loop and pass | missing |
+| Loader's VCOUNT spin | missing; no game function reads VCOUNT, so it probably isn't there |
+| Sprite quad drawer | missing; candidates write the 3D colour port: 0x02025A24, 0x02025E34, 0x02026754 |
+| Strip drawer | missing; largest candidate 0x02029A64 (673 instructions) |
+| Touch sampler, emblem loader | missing |
+
+To be found by profile if the speed asks for it. All game-code patches stay off (`OOE_GAME_PATCHES 0`).

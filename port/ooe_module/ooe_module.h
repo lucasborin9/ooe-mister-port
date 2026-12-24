@@ -16,6 +16,14 @@ typedef struct OoePatch {
 extern const OoePatch ooe_patches[];
 extern const unsigned int ooe_patch_count;
 
+// The same for functions in an overlay, patched each time it is loaded (ooe_boot.c, ooe_is_overlay)
+typedef struct OoeOverlayPatch {
+    unsigned int overlay, addr;
+    void *fn;
+} OoeOverlayPatch;
+extern const OoeOverlayPatch ooe_overlay_patches[];
+extern const unsigned int ooe_overlay_patch_count;
+
 // Code written to memory (overlays, the patches) runs only once the A9's instruction cache forgets the old bytes
 void ooe_clear_code_cache(unsigned int start, unsigned int end);
 

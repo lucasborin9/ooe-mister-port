@@ -1,9 +1,187 @@
-# Order of Ecclesia library names set by hand: "address name # evidence". tools/decomp/name_ooe.sh adds these to the
-# names dosmatch.py found (and passed its check), and libalign.py takes all of them as fixed.
-0x0209c868 DC_FlushRange   # 88% like DoS's DC_FlushRange; lies between DC_StoreRange (0x0209c84c, exact) and DC_WaitWriteBufferEmpty (0x0209c88c), OS_cache.c's order
-0x020a5d98 CARD_IsAvailable   # returns card.flag (+0x114) != 0, as DoS's CARD_IsAvailable (86% match); libalign's CARDi_TryWaitAsync would test the busy bit
-0x0209ce58 OS_GetDTCMAddress   # mrc p15 c9,c1 (DTCM region) & 0xFFFFF000; libalign's DLAddFront (weak C match) can't hold a CP15 read
-0x0209ce8c OS_SetDPermissionsForProtectionRegion   # mrc/mcr p15 c5,c0,2 (data access permissions): clears r0's bits, sets r1's
-0x0209cea8 OS_SetProtectionRegion2   # mcr p15 c6,c2 (region 2), between OS_SetProtectionRegion1 and OS_GetProtectionRegion1; OS_InitArenaEx calls it after region 1
-0x020a68d8 CARDi_ReadRom   # right after CARD_Init as in DoS; calls CARD_CheckEnabled, OS_DisableInterrupts, OS_SleepThread, OS_RestoreInterrupts, MI_StopDma, the DMA read, CARDi_SetTask and the read callback in DoS's order
-0x020a5d38 CARD_UnlockBackup   # the same instructions as DoS's CARD_UnlockBackup (r1 = 2, to CARDi_UnlockResource); DoS's CARD_LockBackup has the same shape, so dosmatch left both
+# Order of Ecclesia library names set by hand: "[module:]address name  # evidence". tools/decomp/name_ooe.sh adds these to
+# what dosmatch.py found; they win over it. Order = its place among named neighbours in NitroSDK 4.x's source order.
+# --- OS: interrupts, locks (OS_irqHandler.c, OS_spinLock.c: every function there, in order)
+0x02005680 OS_IrqDummy          # bx lr, first of the interrupt table's file
+0x02005948 OS_SetIrqMask        # stores r0 to IE, returns the old one
+0x020059a4 OS_DisableIrqMask    # IE &= ~r0
+0x02005a34 OS_InitLock          # OS_LockByWord, waits, clears 0x027FFFF0's lock words
+0x02005b4c OS_LockByWord        # tail to the locking loop
+0x02005bd0 OS_UnlockByWord
+0x02005c4c OS_UnlockCartridge   # 0x027FFFE8, OS_UnlockByWord's body, OSi_FreeCartridgeBus
+0x02005c6c OS_UnLockCartridge   # tail to OS_UnlockCartridge
+0x02005c78 OS_TryLockCartridge
+0x02005c98 OSi_AllocateCartridgeBus  # 0x04000204
+0x02005cb0 OSi_FreeCartridgeBus
+0x02005cc8 OS_LockCard          # 0x027FFFE0
+0x02005ce4 OS_UnlockCard
+0x02005d00 OSi_AllocateCardBus
+0x02005d18 OSi_FreeCardBus
+0x02005d38 OS_GetLockID         # first set bit of 0x027FFFB0/B4, 0x40 + n
+0x02005da0 OS_ReleaseLockID
+# --- OS: threads (OS_thread.c, in order)
+0x02006114 OS_InitThread
+0x0200625c OS_IsThreadAvailable     # returns the flag 0x020F6BF0; dosmatch's OS_IsThreadTerminated is a 3-instruction match
+0x0200626c OS_CreateThread
+0x02006368 OS_ExitThread
+0x02006478 OS_DestroyThread
+0x0200650c OS_JoinThread
+0x0200653c OS_IsThreadTerminated    # thread->state (+0x64) == 2; dosmatch had OS_RescheduleThread
+0x02006608 OS_WakeupThreadDirect    # state = 1, then OSi_RescheduleThread
+0x02006658 OS_RescheduleThread
+0x02006674 OS_YieldThread
+0x0200672c OS_SetThreadPriority
+0x020067d4 OS_GetThreadPriority     # thread->priority (+0x70)
+0x020067dc OS_Sleep
+0x02006884 OSi_SleepAlarmCallback   # tail to OS_WakeupThreadDirect
+0x020068a4 OS_SetSwitchThreadCallback
+0x020068dc OS_DisableScheduler
+0x02006910 OS_EnableScheduler
+0x02006944 OS_SetThreadDestructor   # stores r1 at +0xB4
+0x0200694c OS_InitContext           # pc + 4, stack - 0x40, cpsr 0x1F or 0x3F: read whole
+0x02006a60 OS_IsRunOnEmulator       # returns 0
+0x02006a68 OS_GetConsoleType        # 0x82000001; dosmatch had OS_ReadMessage
+0x02006a80 OS_InitMessageQueue
+0x02006aa8 OS_SendMessage
+0x02006b3c OS_ReceiveMessage
+0x02006be0 OS_JamMessage
+0x02006c7c OS_ReadMessage
+0x02006cf8 OS_InitMutex
+0x02006e2c OS_TryLockMutex
+# --- OS: cache, start, alarms, reset
+0x02006ee8 DC_InvalidateAll         # mcr p15 c7,c6,0
+0x02006fbc IC_InvalidateAll         # mcr p15 c7,c5,0
+0x02007004 OS_Init                  # OS_InitArena, PXI_Init, OS_InitLock, OS_InitArenaEx, ...
+0x02007150 OS_InitArenaEx           # protection region 2 and its permissions
+0x02007758 OS_InitTick              # timer 0, 0x04000102
+0x020077d0 OS_IsTickAvailable
+0x02007848 OS_GetTick
+0x020078e8 OS_GetTickLo             # 0x04000100
+0x02007984 OS_InitAlarm             # timer 1 reserved, IRQ 0x10 off
+0x020079c4 OS_IsAlarmAvailable
+0x02007b10 OS_SetAlarm
+0x02007b7c OS_SetPeriodicAlarm
+0x02007bec OS_CancelAlarm
+0x02007d74 OS_InitVAlarm            # IRQ 4 (VCOUNT) off
+0x02007e28 OS_GetCpsrIrq
+0x02007e4c OS_WaitVBlankIntr
+0x02007e68 OS_InitReset
+0x02007f1c OS_ResetSystem           # OS_GetLockID, CARD_LockRom, stops the DMAs, then ITCM
+0x0200813c OS_GetLowEntropyData
+# --- MI
+0x020085d8 MI_StopDma
+0x02008a14 MIi_CpuClear16           # strh loop
+0x02008a3c MIi_CpuCopy16            # ldrh, strh loop
+0x02008a8c MIi_CpuCopy32            # ldm, stm of one register
+0x02008e6c MI_UncompressLZ8         # LZ77, each byte put with swpb (a byte swap, which Linux need not allow)
+itcm:0x01ff8480 MIi_DmaSetParams            # with interrupts off; the four starters are the only writers of 0x040000B0
+itcm:0x01ff84c0 MIi_DmaSetParams_wait       # and the dummy on channel 0
+itcm:0x01ff8530 MIi_DmaSetParams_noInt
+itcm:0x01ff8554 MIi_DmaSetParams_wait_noInt
+itcm:0x01ff8000 OS_IrqHandler
+itcm:0x01ff8068 OS_IrqHandler_ThreadSwitch
+# --- PXI
+0x0200a19c PXI_InitFifo
+0x0200a394 PXIi_HandlerRecvFifoNotEmpty
+# --- CARD (every function read: card_common, card_backup, card_rom, card_pullOut in order)
+0x0200eac0 CARDi_SetTask
+0x0200eafc CARDi_LockResource
+0x0200eb80 CARDi_UnlockResource
+0x0200ec0c CARDi_InitCommon
+0x0200ed1c CARD_IsEnabled           # returns the flag that CARD_Enable stores
+0x0200ed2c CARD_CheckEnabled        # OS_Terminate unless CARD_IsEnabled
+0x0200ed44 CARD_Enable
+0x0200ed54 CARDi_WaitAsync          # sleeps while flag 4 is set
+0x0200eda0 CARDi_TryWaitAsync       # flag 4 clear
+0x0200edbc CARD_IsAvailable         # flags != 0
+0x0200edd8 CARD_GetResultCode       # cmd->result
+0x0200edec CARD_LockRom             # CARDi_LockResource(id, 1), OS_LockCard
+0x0200ee08 CARD_UnlockRom
+0x0200ee24 CARD_LockBackup          # CARDi_LockResource(id, 2)
+0x0200ee34 CARD_UnlockBackup
+0x0200f304 CARDi_RequestStreamCommand
+0x0200f3ec CARD_GetBackupTotalSize
+0x0200f414 CARD_IdentifyBackup
+0x0200f54c CARD_WaitBackupAsync     # tail to CARDi_WaitAsync
+0x0200f558 CARD_TryWaitBackupAsync
+0x0200fae4 CARDi_ReadRom
+0x0200fbdc CARD_Init
+0x0200fc40 CARD_WaitRomAsync
+0x0200fcdc CARDi_Request
+0x0200fe5c CARDi_PulledOutCallback
+0x0200feb0 CARD_IsPulledOut
+0x0200fec0 CARD_TerminateForPulledOut
+0x0200ff4c CARDi_CheckPulledOutCore
+# --- CTRDG
+0x020150f8 CTRDGi_InitModuleInfo    # reads the cartridge header at 0x08000000
+0x02015398 CTRDG_Init
+# --- WM, in overlay 39: by the command ID each function sends to the ARM7 (WM_APIID_*), the rest by order and constants
+ov039:0x022b91e0 WM_Init
+ov039:0x022b920c WmInitCore
+ov039:0x022b93f0 WM_Finish
+ov039:0x022b94d0 WMi_SendCommand
+ov039:0x022b957c WMi_SendCommandDirect
+ov039:0x022b95ec WMi_GetSystemWork
+ov039:0x022b95fc WMi_CheckInitialized
+ov039:0x022b9618 WMi_CheckIdle
+ov039:0x022b9660 WMi_CheckStateEx
+ov039:0x022b96f4 WmReceiveFifo
+ov039:0x022b9abc WMi_GetStatusAddress
+ov039:0x022b9b88 WM_SetIndCallback
+ov039:0x022b9bcc WM_SetPortCallback
+ov039:0x022b9ca4 WM_ReadStatus      # copies 0x7D0 bytes: this SDK's WMStatus
+ov039:0x022b9cf0 WM_GetMPSendBufferSize
+ov039:0x022b9d5c WM_GetMPReceiveBufferSize
+ov039:0x022b9e20 WM_ReadMPData
+ov039:0x022b9f04 WM_GetAllowedChannel
+ov039:0x022b9f24 WM_GetLinkLevel
+ov039:0x022b9fb4 WM_GetDispersionBeaconPeriod
+ov039:0x022ba044 WM_GetDispersionScanPeriod
+ov039:0x022ba0d8 WM_GetOtherElements
+ov039:0x022ba230 WM_GetNextTgid
+ov039:0x022ba2a4 WM_Enable
+ov039:0x022ba304 WM_Disable
+ov039:0x022ba344 WM_PowerOn
+ov039:0x022ba384 WM_PowerOff
+ov039:0x022ba3c4 WM_Initialize
+ov039:0x022ba420 WM_Reset
+ov039:0x022ba458 WM_End
+ov039:0x022ba498 WM_SetParentParameter
+ov039:0x022ba574 WmCheckParentParameter
+ov039:0x022ba5c4 WMi_StartParentEx
+ov039:0x022ba620 WM_StartParent
+ov039:0x022ba630 WM_EndParent
+ov039:0x022ba670 WM_StartScan
+ov039:0x022ba75c WM_StartScanEx
+ov039:0x022ba8ac WM_EndScan
+ov039:0x022ba8ec WM_StartConnectEx
+ov039:0x022ba9b8 WM_Disconnect
+ov039:0x022bacb4 WM_StartMP
+ov039:0x022bad1c WM_SetMPDataToPortEx
+ov039:0x022bae58 WM_EndMP
+ov039:0x022baec8 WM_StartDCF
+ov039:0x022baf68 WM_SetDCFData
+ov039:0x022bb034 WM_EndDCF
+ov039:0x022bb0a0 WM_StartDataSharing
+ov039:0x022bb2f4 WM_EndDataSharing
+ov039:0x022bb33c WM_StepDataSharing
+ov039:0x022bbc48 WM_SetWEPKey
+ov039:0x022bbcbc WM_SetWEPKeyEx
+ov039:0x022bbd38 WM_SetGameInfo
+ov039:0x022bbdf0 WM_SetBeaconIndication
+ov039:0x022bbe40 WM_SetLifeTime
+ov039:0x022bbea0 WM_MeasureChannel
+ov039:0x022bbf18 WM_SetEntry
+# --- Short functions, read one by one (apply_ooe.py takes nothing under 5 instructions from the other games)
+0x02006fb0 DC_WaitWriteBufferEmpty  # mcr p15 c7,c10,4
+0x020074e4 OS_EnableProtectionUnit  # c1,c0,0 |= 1
+0x020074f4 OS_DisableProtectionUnit
+0x02007518 OS_SetProtectionRegion1  # c6,c1
+0x02007520 OS_SetProtectionRegion2  # c6,c2
+0x02007e34 OS_GetProcMode           # cpsr & 0x1F
+0x02007e40 OS_SpinWait              # subs r0, r0, 4; bhs
+0x0200820c OS_Terminate             # interrupts off, OS_Halt for good
+0x0200821c OS_Halt                  # mcr p15 c7,c0,4
+0x02008e64 MI_SwapWord              # swp
+0x0200a190 PXI_Init                 # tail to PXI_InitFifo
+0x02005d30 OS_ReadOwnerOfLockWord
+0x020079d4 OS_CreateAlarm
