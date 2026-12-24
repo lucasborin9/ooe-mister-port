@@ -348,7 +348,7 @@ static void PatchUnlocks(void) {
 // OOE_TEST_ROOM=<area>:<sector>:<room>[:<x>:<y>[:<file>[:<character>[:<Y glyph>:<X glyph>:<union>]]]] (a test setting):
 // the title overlay's state at 0x022132F8 starts the game in that room, as DSVEdit's room test does (LagoLunatic, MIT).
 // File 0 is a new game's data, made by the game's own setup, so every boss is alive; 1 to 3 are the save's. Character 4
-// is Albus. Addresses from DSVEdit's RAM map
+// is Albus; 16 more is Boss Rush mode, where every boss is there from the start. Addresses from DSVEdit's RAM map
 #define TEST_STATE 0x022132F8u
 #define SETTING_TEST_ROOM 0x01FF1FC0u // the host copies it here (port/nsp_mister/nsp_mister.c): there is no environment
 #define LOAD_SAVE 0x0202C610u         // (file, data)
@@ -360,6 +360,7 @@ static void PatchUnlocks(void) {
 #define LOAD_OVERLAY 0x02032DD8u
 #define SAVE_DATA 0x02100144u
 #define PLAYER_STATS 0x021002B0u // level, -, HP, max HP, MP, max MP, hearts, max hearts, glyphs Y, X, back, union
+#define MAP_X 0x020FFCB0u // the player's square on the map, X and (at +4) Y: it changes on the way through doors
 #define GLYPH_SLEEVE 0x02100342u // 0 to 2; the sleeves follow the stats, 0x12 bytes each
 #define BUTTON_MAP 0x0210068Cu   // the buttons of glyphs Y, X and back, jump, ..., as the title screen sets them
 #define PLAYER_PLACE 0x021006C0u // X, Y, Z (20.12), area, sector, room
@@ -398,8 +399,8 @@ int ooe_test_room_state(void) {
         U16(PLAYER_STATS) = 30;
         U16(PLAYER_STATS + 6u) = 600, U16(PLAYER_STATS + 10u) = 300, U16(PLAYER_STATS + 14u) = 200;
         if (sTestCharacter != 0) {
-            U8(CHARACTER) = (unsigned char)sTestCharacter;
-            U8(GAME_MODE) = sTestCharacter == 4;
+            U8(CHARACTER) = (unsigned char)(sTestCharacter & 15);
+            U8(GAME_MODE) = sTestCharacter >= 16 ? 2 : sTestCharacter == 4;
         }
     }
     U8(LOADING_SAVE) = 1;
@@ -450,9 +451,9 @@ static void TestRoomReport(void) {
         for (unsigned int i = 0; i < ENTITY_COUNT; i++) {
             alive += U32(ROOM_ENTITIES + i * ENTITY_SIZE + 4u) != 0;
         }
-        snprintf(line, sizeof line, "ooe-room: %u %u:%u:%u state %u at %d,%d hp %u flags %x entities %u", frame / 60u,
+        snprintf(line, sizeof line, "ooe-room: %u %u:%u:%u state %u at %d,%d hp %u flags %x entities %u map %u,%u", frame / 60u,
                  U8(0x020FFCB9u), sTestSector, sTestRoom, U32(GAME_STATE), (int)U32(PLAYER_X) >> 12,
-                 (int)U32(PLAYER_Y) >> 12, U16(PLAYER_STATS + 4u), U32(GAME_FLAGS), alive);
+                 (int)U32(PLAYER_Y) >> 12, U16(PLAYER_STATS + 4u), U32(GAME_FLAGS), alive, U16(MAP_X), U16(MAP_X + 4u));
         pc_host->log(line);
     }
     if (frame >= 150u && frame < 270u) {
@@ -490,6 +491,7 @@ void pc_debug_vblank(void) {
     if (U32(GAME_STATE) == 8u) {
         EquipTestGlyphs();
     }
+    U16(PLAYER_STATS + 6u) = 999; // more than any hit takes: some bosses take over 128 at once
     for (unsigned int i = 0; i < 3; i++) {
         unsigned int at = PLAYER_STATS + 4u + i * 4u;
         if (U16(at + 2u) != 0) {

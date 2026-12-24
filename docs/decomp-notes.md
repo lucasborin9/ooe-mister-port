@@ -97,3 +97,39 @@ touched, x, y), filled each frame by 0x020282E0 (called from `main`). Its reader
 | 0x020372D8 | a room picker on the map (B lists the areas, a touch warps); seems a debug screen | not reached in play |
 
 Found by reading the code. In play only the title and name entry were tried.
+
+## Room test and scan (step 7)
+- **The test room has to install what the title screen does.** A room started from the game's own new-file setup had no
+  button map (0x0210068C, seven halfwords), so nothing but walking worked: no jump, no attack. The module now writes the
+  title screen's defaults and the two option bytes after it. The glyph slots are emptied while the room loads, so they are
+  written each vblank once in game. Maximum HP is held at 999: Death and Rusalka take over 128 at once.
+- **Glyphs for the storm:** 43 (0x2B, the most draws) and 28 (0x1C, the most polygons) of 32 arm glyphs tried in 4:0:3.
+- **The scan** (`tools/check/scan.sh`, 5 min; numbers in `tools/ooe_rooms.txt`): 497 rooms, 330 frames each. 494 play. The
+  other three (19:0:0, 19:5:0, 19:5:1) stop with OS_Terminate: they belong to the bonus modes and need the state that their
+  menus set up. No crash, hang or unimplemented call.
+
+| Measure (frames 150-269) | Average | Top |
+|---|---|---|
+| Polygons a frame | 527 | 1083 in 7:0:21, 1060 in 6:0:15; 36 rooms over 800: 11 with a warp or save point, the other 25 all in areas 6 and 7 (Kalidus Channel, 3D water) |
+| Texture uploads | 1.3 | 4.0 (65 k texels) in 18:0:19, Arthroverta; 2.9-3.1 in warp rooms |
+| Enemies | | 24 in 4:0:4 (15 screens wide), 19 in 17:0:10 |
+| Things alive | | 58 in 0:10:2 |
+| Sound channels, most at once | 12 | 15 |
+| Fog, affine backgrounds, registers changed mid-frame, screens drawn in software | none | seen in no room, so the tour has no place for R5 and R7 |
+
+- **The one slow place:** Kalidus Channel (6:0:1 to 6:0:3) took the game's thread 20.6 ms on the PC, 48 fps. 60 % was
+  NNS_G3dGeWaitSendDL, which spins until the interrupt at the end of a display list's DMA. The host gave it that interrupt
+  only when its 5 ms timer stopped the spin. The module now takes the interrupt at once (`ooe_g3d_wait_send_dl`): 9.8 ms,
+  60 fps. PC only, on Pinedra's emulated driver.
+- **Bosses** that fight in the test room: Blackmore, Wallman, Death, Eligor, Rusalka, Giant Skeleton, Jiang Shi, Goliath, Albus,
+  Gravedorcus, Maneater and Arthroverta set the boss flag; of these Eligor, Rusalka, Death and Maneater were watched. Dracula and
+  Brachyura come only in Boss Rush mode (character 16). Barlowe doesn't start.
+- **Doors:** from 0:0:5, holding right goes through nine squares of the map in 25 s.
+- **Gate:** with several runs at once the host's 5 ms limit stopped code that only computed, and the sound differed between
+  runs. The checks use NITROSDK_PC_SPIN_GIVE_UP=500.
+- **Soak:** 6:0:2, 17:0:7 and 5:0:2 ran a minute each in 11 runs at 60 fps with no hang, paced on the fixed clock as the
+  MiSTer's scripts run. **On the real clock a busy PC stops for good** at a room's opening fade: that picture is drawn in
+  software (110 ms under qemu), six frames fall behind, the next one starts, and the game's code never runs. The fixed
+  clock can't do that, so nothing ships with the real one.
+- **Fades of only some layers are drawn in software** (`g2gl_unsupported`): the boot, the film, fades in dialogue, and 7 to 9
+  frames each time the pause menu or the map opens or closes; doors don't. To measure on the MiSTer in a heavy room.

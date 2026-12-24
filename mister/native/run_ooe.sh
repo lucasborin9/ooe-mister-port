@@ -1,11 +1,13 @@
 #!/bin/sh
 # Order of Ecclesia on NitroSDK-PC's host on the MiSTer, drawn by the GPU.
 #   sh /media/fat/ooe-native/run_ooe.sh [seconds, default 180]
-#   sh /media/fat/ooe-native/run_ooe.sh measure  plays by itself into the castle grounds (~5 min) and notes where the time goes
-#                                                 from the forest dialogue on (PROFILE_FROM=<frame> to choose); leave the controller alone. It starts
-#                                                 without a save and never touches yours
-#   sh /media/fat/ooe-native/run_ooe.sh tour     ten places of the game chosen for what they draw, five of them bosses, a minute each
-#                                                 (~12 min): the frames a second of each at the end; leave the controller alone
+#   sh /media/fat/ooe-native/run_ooe.sh measure  plays by itself (~3 min) and notes where the time goes from frame 2700 on:
+#                                                 the prologue's voices and the first rooms (PROFILE_FROM=<frame> to choose). It starts
+#                                                 without a save and never touches yours; leave the controller alone
+#   sh /media/fat/ooe-native/run_ooe.sh tour     twelve places chosen for what they draw, four of them bosses and two rooms by the date, a minute each
+#                                                 (~15 min), and a summary at the end; leave the controller alone
+#   ... tour quick (three places, 30 s each, twice: ~4 min), tour full (every place, ~22 min), tour soak <area>:<sector>:<room>
+#                                                 (one room for 20 min, to look for hangs)
 #   sh /media/fat/ooe-native/run_ooe.sh replay ooe-<time> [from] [to]  plays a run of yours (here or in logs/) again from its .inputs and
 #                                                 .sav up to frame <to> (default 15000, ~5 min; 60 frames a second) and
 #                                                 notes where the time goes from frame <from> on (default 6500); same rules
@@ -13,7 +15,7 @@
 # save is the .sav file next to it.
 # The game's screen is shown at 2x (every DS pixel the same size), the other one small in the corner: L3 hides it, R3
 # swaps the two, R2 held shows the other screen until let go, L2 held is the touch screen (right stick the cursor, R2
-# touches: to draw a new game's emblem, which START skips, and in the Sisters mode). Select, L and R stay the game's. The right
+# touches: only Albus's warp needs it). Select, L and R stay the game's. The right
 # stick pushed right or left shows the next border or the one before (the PNGs in borders/ here, and none), up or down
 # fills the screen or goes back to 2x; the last one chosen stays for the next start.
 # DOS_SCREENS=pip|stacked|side|top|bottom picks the layout, DOS_SCALE=fill fills the screen (2.5x, uneven pixels) and
@@ -106,68 +108,119 @@ run() {
 }
 
 if [ "$SECS" = measure ]; then
-  # The same presses as the tests on the PC: a new game, the story, the first street and its first fight. The DS's clock waits for the
-  # work, so they land on the same frames every time. The save goes next to the ROM's name, so the ROM gets one in
-  # $WORK: the run starts without a save, and yours stays as it is
-  { uname -a; ls -la "$HERE"; } >> "$LOG" 2>&1
+  # The same presses as the tests on the PC (tools/check/port.env, STORY): the language, the film for a few seconds, a new
+  # game on file 1 named "0", the voiced talk in the prologue, then the first rooms, walking, jumping and attacking. The DS's
+  # clock waits for the work, so they land on the same frames every time. The save goes next to the ROM's name, so the
+  # ROM gets one in $WORK: the run starts without a save, and yours stays as it is
+  { uname -a; ls -la "$HERE"; env | grep -E "^(DOS|PND|NITROSDK|OOE)_"; } >> "$LOG" 2>&1
   ln -s "$ROM" "$WORK/measure.nds"
   ROM="$WORK/measure.nds"
-  # OoE: the title, a new game on file 1 named "0", the emblem left blank (START), the prologue's text
-  # with A, then right through the forest into the castle grounds
-  PRESSES="1800:START,2100:A,2400:A,2700:A,3000:A,3300:A,3450:START,3550:A"
-  PRESSES="$PRESSES,3700:START"
-  F=4000; while [ $F -le 13000 ]; do PRESSES="$PRESSES,$F:A"; F=$((F + 60)); done
-  PRESSES="$PRESSES,13200:RIGHT*300,13600:RIGHT*300,14000:RIGHT*400,14500:RIGHT*300,15000:RIGHT*600"
-  F=15700; while [ $F -le 16300 ]; do PRESSES="$PRESSES,$F:A"; F=$((F + 120)); done
-  PRESSES="$PRESSES,16500:RIGHT*600,17200:LEFT*300"
+  PRESSES="60:A*6,700:START,1200:START,1400:START*6,1700:A,1800:A,1900:A,2000:A,2100:A,2200:START,2300:START,2420:START"
+  F=2700; while [ $F -le 6300 ]; do PRESSES="$PRESSES,$F:A"; F=$((F + 60)); done
+  PRESSES="$PRESSES,6400:START"
+  F=6700; while [ $F -lt 9000 ]; do PRESSES="$PRESSES,$F:RIGHT*300,$((F + 310)):LEFT*140"; F=$((F + 460)); done
+  F=6720; while [ $F -lt 9000 ]; do PRESSES="$PRESSES,$F:B*12,$((F + 20)):Y*4"; F=$((F + 45)); done
   PROFILE="$HERE/lib/libpcprof.so"
-  LINES_SHOWN=50 run "into the castle grounds, fixed clock" 420 NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=17600 \
+  LINES_SHOWN=50 run "the prologue and the first rooms, fixed clock" 300 NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=9000 \
     XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" NITROSDK_PC_AUTOPRESS="$PRESSES" \
-    DOS_PROFILE_FROM="${PROFILE_FROM:-6500}" PCPROF_OUT="$WORK/profile"
+    DOS_PROFILE_FROM="${PROFILE_FROM:-2700}" PCPROF_OUT="$WORK/profile"
   [ -f "$WORK/profile" ] && cp "$WORK/profile" "$HERE/${NAME%.log}.profile"
 elif [ "$SECS" = tour ]; then
-  # Ten places in the game, a minute each, by the module's test room (OOE_TEST_ROOM, port/ooe_module/ooe_boot.c), from
-  # file 6 of a copy of your save (yours stays as it is): an empty file, so that no boss is beaten yet, and the player
-  # can't die in a test room. Walking left and right, jumping and attacking. Chosen by a scan of every room on the PC
-  # (tools/ooe_room_stats.py, docs/decomp-notes.md): the biggest room (0:5:2, 5x4 screens, 15 enemies), the most
-  # enemies (Sandy Grave 3:0:19, 13, translucent sand), the most 3D (the keep's stairway 0:9:3), a translucent layer
-  # (0:3:4), the portraits' effects (0:11:0); then Legion (Boss Rush 10:1:5, where it starts at once), Dracula, Brauner,
-  # Mummy Man and Death.
-  # TOUR_ROOMS="<area>:<sector>:<room>[:<x>:<y>[:<file - 1>]] ..." picks others (bosses: tools/ooe_rooms.txt)
+  # Places in the game by the module's test room (OOE_TEST_ROOM, port/ooe_module/ooe_boot.c), chosen by a scan of every
+  # room on the PC (docs/decomp-notes.md, tools/ooe_rooms.txt). Each starts from a new game's data (every boss alive)
+  # with a level 30 Shanoa who can't die, and two glyphs that draw much. A place is <name>,<script>,<area>:<sector>:
+  # <room>[:<x>:<y>]; the script is storm (both glyphs without pause), walk, right (through the doors) or still.
+  # TOUR_ROOMS="..." picks others, a plain <area>:<sector>:<room>[:<x>:<y>] is a storm
+  # The most enemies (Ruvas Forest, 15 screens wide), many in little space, the most 3D, the most textures of a common
+  # room, Kalidus Channel's water (slow until its DMA wait was fixed), a warp room; then Maneater, Eligor, Rusalka and Dracula
+  TOUR="wide,storm,4:0:4 enemies,storm,17:0:10 3d,storm,6:0:15 textures,storm,5:0:2 water,storm,6:0:2 warp,walk,8:2:4
+    maneater,storm,17:0:7:128:160 eligor,storm,0:8:14:128:160 rusalka,storm,7:1:2:256:160 dracula,storm,0:11:0:100:160:0:16"
+  # A big room, the most things alive, five doors in a row, a quiet room; then Arthroverta (the most textures), Blackmore, Death,
+  # Brachyura (in Boss Rush mode, where he comes by himself)
+  FULL="big,storm,10:0:17 crowd,storm,0:10:2 doors,right,0:0:5 quiet,still,0:10:7 statue,storm,7:0:21 arthrov,storm,18:0:19:128:160
+    blackmore,storm,0:2:12:128:160 death,storm,0:6:20:128:160 brachyura,storm,9:0:5:128:2650:0:16"
+  # The slowest three so far. By the PC only, until the first tour on the MiSTer says which they are
+  QUICK="3d,storm,6:0:15 warp,walk,8:2:4 rusalka,storm,7:1:2:256:160"
+
+  KIND="${2:-tour}" FRAMES=3660
+  case "$KIND" in
+    quick) PLACES="$QUICK $QUICK"; FRAMES=1860 ;;
+    full)  PLACES="$TOUR $FULL" ;;
+    soak)  PLACES="soak,storm,${3:?which room: tour soak <area>:<sector>:<room>}"; FRAMES=72000 ;;
+    tour)  # two more by the date, so the port isn't tuned to known rooms only
+      DAY=$(( $(date +%s) / 86400 )); N=$(wc -l < "$HERE/rooms.txt")
+      A=$(sed -n "$(( (DAY * 211) % N + 1 ))p" "$HERE/rooms.txt"); B=$(sed -n "$(( (DAY * 211 + N / 2) % N + 1 ))p" "$HERE/rooms.txt")
+      PLACES="$TOUR random-a,walk,$A random-b,walk,$B" ;;
+    *) echo "tour [quick|full|soak <room>]"; exit 1 ;;
+  esac
+  [ -n "$TOUR_ROOMS" ] && PLACES="$TOUR_ROOMS"
+  # The save beside the test rooms' ROM: only its settings count (the language). Yours is copied, never written
   SAVE="${ROM%.nds}.sav"
-  [ -f "$SAVE" ] || { echo "The tour needs your save: start the game once first" | tee -a "$LOG"; exit 1; }
-  { uname -a; ls -la "$HERE"; } >> "$LOG" 2>&1
+  if [ ! -f "$SAVE" ]; then # none yet: the language chosen on a first start leaves one, in $WORK only
+    ln -s "$ROM" "$WORK/first.nds"; GAMEROM="$ROM" ROM="$WORK/first.nds"
+    LINES_SHOWN=1 run "a save for the tour" 60 NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=500 XDG_CONFIG_HOME="$WORK" \
+      XDG_STATE_HOME="$WORK" NITROSDK_PC_AUTOPRESS="60:A*6"
+    ROM="$GAMEROM" SAVE="$WORK/first.sav"
+    [ -f "$SAVE" ] || { echo "No save was made: start the game once first" | tee -a "$LOG"; exit 1; }
+  fi
+  { uname -a; ls -la "$HERE"; env | grep -E "^(DOS|PND|NITROSDK|OOE)_"; } >> "$LOG" 2>&1
   ln -s "$ROM" "$WORK/tour.nds"
   ROM="$WORK/tour.nds"
-  ROOMS="${TOUR_ROOMS:-0:5:2:128:96:5 3:0:19:128:96:5 0:9:3:128:96:5 0:3:4:128:96:5 0:11:0:128:96:5
-    10:1:5:128:96:5 0:9:1:128:96:5 11:0:0:128:96:5 4:1:8:128:96:5 0:7:2:128:96:5}"
-  PRESSES=
-  F=60; while [ $F -le 3600 ]; do
-    PRESSES="$PRESSES,$F:RIGHT*110,$((F + 120)):LEFT*110"; F=$((F + 240))
-  done
-  F=70; while [ $F -le 3600 ]; do PRESSES="$PRESSES,$F:B*12"; F=$((F + 45)); done
-  F=65; while [ $F -le 3600 ]; do PRESSES="$PRESSES,$F:Y"; F=$((F + 20)); done
-  # Each place's frame times and a profile of its minute from frame 300 go next to the log, numbered
+  presses() { # SCRIPT FRAMES
+    P= F=60 EACH=20; [ "$2" -gt 4000 ] && EACH=60 # a soak's list has to fit in one variable
+    case "$1" in
+      walk|storm) while [ $F -le "$2" ]; do P="$P,$F:RIGHT*110,$((F + 120)):LEFT*110"; F=$((F + 240)); done ;;
+      right) while [ $F -le "$2" ]; do P="$P,$F:RIGHT*200"; F=$((F + 210)); done ;;
+    esac
+    [ "$1" = still ] || { F=70; while [ $F -le "$2" ]; do P="$P,$F:B*12"; F=$((F + 45)); done; }
+    case "$1" in
+      walk|right) F=65; while [ $F -le "$2" ]; do P="$P,$F:Y"; F=$((F + EACH)); done ;;
+      storm) F=65; while [ $F -le "$2" ]; do P="$P,$F:X*4,$((F + 10)):Y*4"; F=$((F + EACH)); done ;;
+    esac
+    echo "${P#,}"
+  }
+  # Each place's frame times and a profile of its run from frame 300 go next to the log, numbered
   PROFILE="$HERE/lib/libpcprof.so"
   I=0
-  for ROOM in $ROOMS; do
+  : > "$WORK/summary"
+  for PLACE in $PLACES; do
+    case "$PLACE" in
+      *,*,*) WHAT="${PLACE%%,*}"; REST="${PLACE#*,}"; SCRIPT="${REST%%,*}"; ROOM="${REST#*,}" ;;
+      *) WHAT=room SCRIPT=storm ROOM="$PLACE" ;;
+    esac
+    # Filled up: the middle of the first screen, a new game's data, Shanoa, the two glyphs that draw the most
+    case "$ROOM" in
+      *:*:*:*:*:*:*) SPEC="$ROOM:43:28" ;;
+      *:*:*:*:*) SPEC="$ROOM:0:0:43:28" ;;
+      *) SPEC="$ROOM:128:96:0:0:43:28" ;;
+    esac
     I=$((I + 1))
     cp "$SAVE" "$WORK/tour.sav"
-    rm -f "$WORK/profile"
-    LINES_SHOWN=2 run "tour $I: room $ROOM" 90 NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=3660 \
-      XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" NITROSDK_PC_AUTOPRESS="${PRESSES#,}" OOE_TEST_ROOM="$ROOM" \
+    rm -f "$WORK/profile" "$WORK/frames"
+    AT=$(wc -l < "$LOG")
+    LINES_SHOWN=2 run "tour $I: $WHAT, room $ROOM, $SCRIPT" $((FRAMES / 50 + 30)) NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=$FRAMES \
+      XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" NITROSDK_PC_AUTOPRESS="$(presses "$SCRIPT" $FRAMES)" OOE_TEST_ROOM="$SPEC" \
       DOS_FRAME_LOG="$WORK/frames" DOS_PROFILE_FROM=300 PCPROF_OUT="$WORK/profile"
+    # Frames 300 on: the average, the lowest 5 seconds, the game thread's median and 99 %, the late frames by cause
+    # (as tools/frame_times.py), the sound's gaps after the first 5 s, and what stopped the place or makes it not count
+    if [ -s "$WORK/frames" ]; then
+      awk -F, '$1 >= 300 { print $3 }' "$WORK/frames" | sort -n > "$WORK/cpu"
+      CPU=$(awk '{ v[NR] = $1 } END { if (NR) printf "%5.1f %5.1f", v[int(NR / 2) + 1], v[int(NR * 99 / 100) + 1] }' "$WORK/cpu")
+      TIMES=$(awk -F, '$1 >= 300 && NF > 6 { if (n++) { d = $2 - p; if (d > 25) { if ($3 > 16.7) g++; else if ($5 > 14) w++; else o++ } } else s = $2
+          p = $2; t[n] = $2; if (n > 300) { f = 300000 / (t[n] - t[n - 300]); if (!lo || f < lo) lo = f } }
+        END { if (n > 1) printf "%5.1f %5.1f late %d/%d/%d", (n - 1) * 1000 / (p - s), lo, g, w, o }' "$WORK/frames")
+      GAPS=$(tail -n +$((AT + 1)) "$LOG" | awk '/sound gaps/ { sub(/.*sound gaps /, ""); v = $1 + 0; if (!n++) a = v; b = v } END { print b - a }')
+      BAD=$(tail -n +$((AT + 1)) "$LOG" | awk '/no new frame/ { print "HUNG" } /Crashed/ { print "CRASHED" } /nimplemented/ { print "UNIMPLEMENTED" }
+        /^exit code/ && $3 != 0 { print "exit " $3 } /^ooe-room/ && $5 != 8 { print "NOT-IN-GAME" }' | sort -u | tr '\n' ' ')
+      printf '%-10s %-9s %-5s fps %s, game ms %s, gaps %s %s\n' "$WHAT" "$(echo "$ROOM" | cut -d: -f1-3)" "$SCRIPT" "$TIMES" "$CPU" "$GAPS" "$BAD" >> "$WORK/summary"
+    else
+      printf '%-10s %-9s %-5s NO FRAMES\n' "$WHAT" "$ROOM" "$SCRIPT" >> "$WORK/summary"
+    fi
     [ -f "$WORK/frames" ] && mv "$WORK/frames" "$HERE/${NAME%.log}-$I.frames"
     [ -f "$WORK/profile" ] && mv "$WORK/profile" "$HERE/${NAME%.log}-$I.profile"
   done
-  # Each place's frames a second and the game's CPU time, from its speed lines after the first
-  echo "== tour: frames a second (lowest of its 5 s lines), CPU ms a frame (highest), per place" | tee -a "$LOG"
-  awk '/^== tour/ { room = $5; sub(/,$/, "", room); n = 0; next }
-       /^\[dos-speed\] frame/ { n++; if (n < 2) next; f = $7 + 0; c = $9 + 0
-         if (!(room in lo) || f < lo[room]) lo[room] = f; if (c > hi[room]) hi[room] = c; sum[room] += f; cnt[room]++
-         if (!(room in seen)) { seen[room] = 1; order[++k] = room } }
-       END { for (i = 1; i <= k; i++) { r = order[i]; printf "%-10s %5.1f fps average, %5.1f lowest, %5.1f ms CPU highest\n", r, sum[r] / cnt[r], lo[r], hi[r] } }' \
-    "$LOG" | tee -a "$LOG"
+  { echo "== tour: fps average and lowest 5 s, late frames by cause (game/drawing/screen), game thread's median and 99 %, sound gaps"
+    cat "$WORK/summary"; } | tee -a "$LOG"
 elif [ "$SECS" = replay ]; then
   RUN="$HERE/$(basename "${2:-none}")"
   RUN="${RUN%.inputs}"
