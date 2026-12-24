@@ -58,3 +58,27 @@ OoE's engine was built by a newer Metrowerks compiler, so nothing matches as tex
 | Touch sampler, emblem loader | missing |
 
 To be found by profile if the speed asks for it. All game-code patches stay off (`OOE_GAME_PATCHES 0`).
+
+## First boot on the PC (step 4)
+The title, movie, menus, a new game, the first room, the pause menu and saving work, on the fixed clock; boot, logos and
+movie also on the real one. Faults, in the order found:
+
+1. **"Data loading failed" at the start:** 0x0200F3EC had been named CARD_GetBackupTotalSize. It gives the chip's *type*
+   (the game compares its low byte with 1, 2, 3). The chip is a 64 Kbit EEPROM (type 0xD01, 8 KB). The layer now has
+   CARD_GetCurrentBackupType.
+2. **Black for good on the real clock:** OS_Init ends in a spin until VCOUNT is exactly 0 (0x02006FE4). The host stops a
+   spin only every 5 ms and kept missing that line. It is now a real wait (`ooe_wait_vcount0`). The fixed clock never
+   showed it: **try both clocks** (`REAL=1` for `swrun.sh`).
+3. **The movie stood still:** when its sound buffer is full, the decoder (overlay 23, 0x02224204) spins until a sound alarm
+   has counted a block. Its branch now waits for an interrupt (`ooe_movie_wait`).
+4. **The movie stopped after 30 frames, a fault of the shared SDK layer:** `pc_arm7_tick`, run by the idle thread, sent a
+   word that let interrupts in; that woke the main thread and switched to it, with the tick's "in progress" flag still
+   set. The main thread waited for a sound alarm, which only a tick sends. Interrupts now stay masked in the tick. DoS and
+   PoR have the same fault, hidden because their main thread always sleeps soon.
+
+`tools/decomp/spinscan.py` lists every loop that only reads memory. The others are DMA waits (the host finishes those at
+once), list searches, or wireless and sleep waits that interrupts end.
+
+- **Save files:** three, of 0x690 bytes at 0x1E8 + n * 0x690. The file in use is the byte at 0x021007D4.
+- **Test room** (`OOE_TEST_ROOM`): file 0 is a new game's data from the game's own setup (0x020AC3E4), so every boss is alive.
+- **Rooms:** 497 in 46 sectors (`tools/ooe_rooms.py`). The sector lists are in overlay 19, most room headers in overlay 22.
