@@ -1,0 +1,31 @@
+# Never commit game data
+*.nds
+*.sav
+*.dsv
+Roms/
+
+# Build output
+build/
+generated/
+dist/
+*.o
+*.so
+*.so.6
+*.rbf
+
+# Decompilation workspace: only decomp/config (addresses, names) is ours to commit
+decomp/extracted/
+decomp/build/
+decomp/*.log
+
+# Test output and what the MiSTer runs leave for sending back
+__pycache__/
+*.pyc
+ooe-*.log
+ooe-*.inputs
+ooe-*.profile
+ooe-*.frames
+ooe-*.driver
+
+# Local details for Claude (network address, paths)
+CLAUDE.local.md

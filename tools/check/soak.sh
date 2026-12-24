@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# soak.sh ROOM [RUNS] [FRAMES] [NAME=value ...]: looks for hangs. The room on the real clock (as on the MiSTer; the
+# other checks use a fixed one, which never showed PoR's hangs), RUNS at a time on two CPUs each. For any change to
+# threads, clocks or interrupts. A clean soak is no proof: PoR's geometry thread hung only on the MiSTer.
+. "$(dirname "$0")/lib.sh"
+ROOM=${1:?room}; RUNS=${2:-5}; F=${3:-5600}; shift 3 2>/dev/null || shift $#
+C=$(nproc); [ $((RUNS * 2)) -gt "$C" ] && RUNS=$((C / 2))
+P=$(room_presses "$F")
+for ((k = 0; k < RUNS; k++)); do
+  host_run /tmp/soak-$k "$F" $((F / 60 * 2 + 60)) "$SAVE" "$P" $GPU "$ROOM_VAR=$ROOM$ROOM_TAIL" "$@" &
+done; wait
+bad=0
+for ((k = 0; k < RUNS; k++)); do
+  docker exec "$CONTAINER" bash -c 's=$(cat /tmp/soak-$1/status); echo "run $1: status $s"
+    grep -a "no new frame\|Crashed\|Waited 100\|clock went\|unimplemented" /tmp/soak-$1/run.txt | cut -c1-160 | sort | uniq -c
+    [ "$s" = 0 ]' _ $k || bad=1
+done
+exit $bad
