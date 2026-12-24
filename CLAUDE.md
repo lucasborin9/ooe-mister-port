@@ -66,8 +66,8 @@ What is marked "check" below is expected, not verified.
 - `~/por-mister/src`: PoR's `nitrosdk-pc` (upstream `2b9e51f` plus `patches/nitrosdk-pc-por.patch`), `tools/dsd`
   (ds-decomp v0.12.1).
 - **OoE's own:** `~/ooe-mister/src`, with its own NitroSDK-PC checkout and links to the shared sources, as PoR's has.
-  The user puts the ROM in `~/ooe-mister/src/Roms/` as `Castlevania - Order of Ecclesia (USA) (En,Fr).nds`. Game code `YR9E`
-  (check). Write its SHA-1 and size here.
+  The user puts the ROM in `~/ooe-mister/src/Roms/` as `Castlevania - Order of Ecclesia (USA) (En,Fr).nds`. Game code `YR9E`,
+  revision 0, 67,108,864 bytes, SHA-1 `f9ebf006a489b8c9391e8d1fd05ec6b9cef6fd7b` (checked 2026-12-24).
 - The PoR container can be committed as an image and used as the new container's base (`..._BUILD_IMAGE`): no toolchain
   install.
 - **DSVEdit** (github.com/LagoLunatic/DSVEdit): OoE's constants, RAM map, overlay list, room test and unlock patches.
