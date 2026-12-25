@@ -379,7 +379,7 @@ static int FindSite(uint32_t pc, uint32_t instruction) {
 }
 
 // ---- Quads: two functions of the game that draw one textured rectangle each, by some 25 stores to the ports ----------
-// Together they are two thirds and more of all the stores (6:0:15: 850 tiles and 140 sprites a frame). They are done here
+// Together they are two thirds and more of all the stores (6:0:15: 830 tiles and 140 sprites a frame). They are done here
 // as one call to the host each. What they work out is theirs, step by step, 16-bit wraps included
 
 #define S16(a) (*(const volatile int16_t *)(uintptr_t)(a))
