@@ -39,10 +39,13 @@
 #define OOE_HOST_PORT_WRITE 0x01ff1fb8u   // the 3D port writer and the DMA catch-up, for ooe_boot.c's sprite quad
 #define OOE_SETTING_UNLOCK 0x01ff1fb4u    // OOE_UNLOCK=1: the bonus modes unlocked, for ooe_boot.c
 #define OOE_HOST_COMMAND 0x01ff1fb0u      // a whole 3D command (pc_gpu3d_command), for ooe_boot.c's drawers
+#define OOE_HOST_STEPS 0x01ff1facu        // the clock moved on by some register accesses (pc_lcd_steps), for ooe_speed.c
+#define OOE_SETTING_NATIVE 0x01ff1fa8u    // OOE_NATIVE: which game functions run as C (ooe_speed.c), all without it
 
 void pc_gpu3d_port_write(uintptr_t addr, uint32_t word);
 void pc_dma_run_pending(void);
 void pc_gpu3d_command(uint32_t command, uint32_t p0, uint32_t p1);
+void pc_lcd_steps(unsigned int n);
 
 __attribute__((constructor)) static void MapJumpPage(void) {
     void *want = (void *)(uintptr_t)DOS_JUMP_PAGE;
@@ -59,6 +62,9 @@ __attribute__((constructor)) static void MapJumpPage(void) {
     ((uintptr_t *)(uintptr_t)OOE_HOST_PORT_WRITE)[0] = (uintptr_t)pc_gpu3d_port_write;
     ((uintptr_t *)(uintptr_t)OOE_HOST_PORT_WRITE)[1] = (uintptr_t)pc_dma_run_pending;
     *(uintptr_t *)(uintptr_t)OOE_HOST_COMMAND = (uintptr_t)pc_gpu3d_command;
+    *(uintptr_t *)(uintptr_t)OOE_HOST_STEPS = (uintptr_t)pc_lcd_steps;
+    const char *native = getenv("OOE_NATIVE");
+    *(volatile uint32_t *)(uintptr_t)OOE_SETTING_NATIVE = native != NULL ? (uint32_t)strtoul(native, NULL, 0) : ~0u;
     // ooe-mister: the module's libc has no environment, so its settings (OOE_UNLOCK, OOE_TEST_ROOM, ooe_boot.c) are
     // handed over here, at the end of the module's part of the page, which its jump slots don't reach
     const char *unlock = getenv("OOE_UNLOCK");
@@ -401,6 +407,10 @@ static void OpenThread(void) {
     }
     pthread_detach(thread);
     sThread = true;
+    // The game's thread goes before the other programs on its core: about once a second something on the MiSTer took it for
+    // 10 to 20 ms, a late frame each time in rooms with no time to spare. DOS_GAME_NICE=0 leaves it as it was
+    const char *nice = getenv("DOS_GAME_NICE");
+    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), nice != NULL ? atoi(nice) : -10);
 }
 
 // The 3D engine's renderer when the GPU draws the frames: on the MiSTer unless DOS_GPU=0. NULL keeps the host's own

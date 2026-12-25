@@ -142,6 +142,32 @@ Found by reading the code. In play only the title and name entry were tried.
   differs from older builds in play too: new baseline.
 - **First tour on the MiSTer (62b27fa):** nine places of twelve at 59.5 fps or more. Too slow by the game's own thread: warp 8:2:4 (47 fps,
   19.3 ms), water 6:0:2 (53 fps, 17.5 ms), 3d 6:0:15 (53 fps, 16.8 ms).
+- **What the game's thread did there besides 3D** (counts a frame on the fixed clock, so they hold for the MiSTer; ms are estimates from
+  the MiSTer's profiles, not measured):
+  - *Divisions and roots.* Some 3,400 to 3,800 register accesses a frame in the warp room and the water, 1,450 in 6:0:15, came from FX_Div,
+    FX_DivFx64c, FX_Sqrt and VEC_Mag reaching the DS's divider, each one a trip to the host that brought clock, LCD, timers, DMA and VRAM
+    up to date. They are the module's C now (`port/ooe_module/ooe_speed.c`), to the bit as the divider gives them (6 million values
+    compared) and with the DS's clock moved on as before. The operands must still be left in the divider's registers: without that the
+    picture of 6:0:2 changes. Which code counts on them was not looked for.
+  - *Quads.* The background's 16 x 16 tile (0x020346E8, 309 a frame in 6:0:2, 483 in 8:2:4, 848 in 6:0:15) and the sprite's part
+    (0x02029808, 110 to 160) stored 18 and 22 words one by one to the 3D ports. They hand whole commands over now.
+  - Together, before and after: full updates of the DS's clock and LCD a frame 4,802 → 304 (6:0:2), 5,138 → 308 (8:2:4), 2,809 → 299 (6:0:15);
+    trips through a port's stub 13,737 → 3,127, 19,943 → 5,245, 24,182 → 4,010. The game thread's median on the emulated driver, both
+    builds side by side: 7.9 → 5.0 ms, 9.2 → 5.5, 8.7 → 5.6. qemu makes just such calls dear, so expect less than that share on the A9.
+  - `OOE_NATIVE=0` leaves all of these to the game's code, or its bits choose: 1 divisions, 2 tile, 4 sprite.
+  - *Updates between two events* (`pc_lcd_update`): nothing but the clock moves until the next line, HBlank, timer or VCOUNT step, so the
+    update only adds its 30 ns. `NITROSDK_PC_QUIET_UPDATES=0` turns it off. The game leaves GXSTAT's FIFO interrupt chosen for good, so that
+    can't be a reason for the full update: a first version made it one and never took the short way.
+  - *Smaller:* DC_FlushRange clears the instruction cache only for overlays (25 system calls a frame went for data), `pc_fiber_switch` no longer
+    looks through 64 fibers for finished ones on each of its 523 switches a frame, and the host's spin watch, which wakes 1000 times a
+    second, runs on the second core (`DOS_WATCH_CORE=0` puts it back).
+- **The game reads its own stack before writing it:** overlay 22 draws a strip (call at 0x0226BEB8 to 0x02052270) whose first two texture
+  coordinates it never sets. They are what earlier calls left on the stack, so any change to a function called before changes that
+  picture: in 6:0:15 from frame 605 on the gate says DIFFERS for the tile's quad. With the two set to zero in both builds the
+  pictures are the same in all 1,969 frames. Take a new baseline for 6:0:15.
+- **A late frame about every 64 in the tour** isn't the test room's log line, which comes each 1.0 s: these come each 1.07 s of real time, in
+  `measure` too, where the time to spare hides them. Something outside the game takes the first core for 10 to 20 ms; what, is not
+  known. The game's thread now runs at nice -10 (`DOS_GAME_NICE=0` as before). Whether that is enough only the MiSTer can say.
 
 ## The package (step 8)
 - `launcher.txt` still named PoR's shortcut, so the menu entry would have started nothing. Found by reading it, not by a test:

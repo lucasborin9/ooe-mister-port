@@ -104,8 +104,10 @@ void ooe_dc_flush_range(void *start, u32 size) {
     // An overlay just loaded (FS_StartOverlay), before any of its code runs
     if (ooe_is_overlay((u32)(PcAddress)start, size)) {
         ooe_redirect_gx_ports((u32)(PcAddress)start, (u32)(PcAddress)start + size);
+        ooe_clear_code_cache((u32)(PcAddress)start, (u32)(PcAddress)start + size);
     }
-    ooe_clear_code_cache((u32)(PcAddress)start, (u32)(PcAddress)start + size);
+    // Anything else is data for a DMA, some 25 calls and 28 KB a frame, each a system call for nothing. Other code that is
+    // written goes through IC_InvalidateRange too
 }
 
 void ooe_ic_invalidate_all(void) {
