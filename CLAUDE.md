@@ -42,7 +42,8 @@ What is marked "check" below is expected, not verified.
   (`scp "root@<mister-ip>:/media/fat/<folder>/<file>" .`). Never end a quoted Windows path with a backslash. List only
   the files that changed, and always include `VERSION`: a log with an old version misleads.
 - Say how long a run takes and whether to leave the controller alone.
-- After reading a new run, delete the older runs' files from the project folder; keep the latest.
+- Fetched logs land in the project folder. Once a run has been read, move its files to `logs-history/` (git-ignored; nothing is
+  deleted) and look there to compare with older runs.
 - Keep reports concise: the result, numbers in a table, what is open, the next command. Say what was only tested on
   the PC.
 - Don't stop to ask what a sensible default answers; say what was chosen.

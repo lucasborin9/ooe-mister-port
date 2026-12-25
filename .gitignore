@@ -29,3 +29,7 @@ ooe-*.driver
 
 # Local details for Claude (network address, paths)
 CLAUDE.local.md
+# Recordings of a played tour (run_ooe.sh play): they come with a save
+/played/
+# Logs already read, kept to compare with
+/logs-history/
