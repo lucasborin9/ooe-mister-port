@@ -345,10 +345,13 @@ static void PatchUnlocks(void) {
     }
 }
 
-// OOE_TEST_ROOM=<area>:<sector>:<room>[:<x>:<y>[:<file>[:<character>[:<Y glyph>:<X glyph>:<union>]]]] (a test setting):
+// OOE_TEST_ROOM=<area>:<sector>:<room>[:<x>:<y>[:<file>[:<character>[:<Y glyph>:<X glyph>:<union>[:<event flag>...]]]]]
+// (a test setting):
 // the title overlay's state at 0x022132F8 starts the game in that room, as DSVEdit's room test does (LagoLunatic, MIT).
 // File 0 is a new game's data, made by the game's own setup, so every boss is alive; 1 to 3 are the save's. Character 4
 // is Albus; 16 more is Boss Rush mode, where every boss is there from the start. Addresses from DSVEdit's RAM map
+// More numbers after the glyphs are event flags to set, with 99,999 gold (docs/ooe-facts.md has some): 42 rescues Jacob, so that
+// the shop in Wygol is open; 26 starts the fight with Barlowe
 #define TEST_STATE 0x022132F8u
 #define SETTING_TEST_ROOM 0x01FF1FC0u // the host copies it here (port/nsp_mister/nsp_mister.c): there is no environment
 #define LOAD_SAVE 0x0202C610u         // (file, data)
@@ -363,6 +366,8 @@ static void PatchUnlocks(void) {
 #define MAP_X 0x020FFCB0u // the player's square on the map, X and (at +4) Y: it changes on the way through doors
 #define GLYPH_SLEEVE 0x02100342u // 0 to 2; the sleeves follow the stats, 0x12 bytes each
 #define BUTTON_MAP 0x0210068Cu   // the buttons of glyphs Y, X and back, jump, ..., as the title screen sets them
+#define GOLD 0x02100310u
+#define EVENT_FLAGS 0x02100388u // 96 bits and more
 #define PLAYER_PLACE 0x021006C0u // X, Y, Z (20.12), area, sector, room
 #define TOP_SCREEN 0x0210078Du   // 5 the map, 8 Wygol's
 #define GAME_MODE 0x02100790u    // 0 Shanoa, 1 Albus, 2 Boss Rush
@@ -382,6 +387,7 @@ static void PatchUnlocks(void) {
 static int sTestArea = -1;
 static int sTestSector, sTestRoom, sTestX = 128, sTestY = 96, sTestFile, sTestCharacter;
 static int sTestGlyphs[3] = {-1, -1, -1};
+static int sTestFlags[8], sTestFlagCount;
 static int sTestStarted;
 
 int ooe_test_room_state(void) {
@@ -402,6 +408,10 @@ int ooe_test_room_state(void) {
             U8(CHARACTER) = (unsigned char)(sTestCharacter & 15);
             U8(GAME_MODE) = sTestCharacter >= 16 ? 2 : sTestCharacter == 4;
         }
+    }
+    for (int i = 0; i < sTestFlagCount; i++) {
+        U32(EVENT_FLAGS + (unsigned int)(sTestFlags[i] >> 5) * 4u) |= 1u << (sTestFlags[i] & 31);
+        U32(GOLD) = 99999;
     }
     U8(LOADING_SAVE) = 1;
     ((void (*)(int, int, int))(PcAddress)SET_GAME_STATE)(8, 0x10, 1);
@@ -531,6 +541,9 @@ static void ReadTestRoom(void) {
     ParseInt(&s, &sTestCharacter);
     for (int i = 0; i < 3; i++) {
         ParseInt(&s, &sTestGlyphs[i]);
+    }
+    while (sTestFlagCount < 8 && ParseInt(&s, &sTestFlags[sTestFlagCount]) && (unsigned int)sTestFlags[sTestFlagCount] < 128u) {
+        sTestFlagCount++;
     }
     sTestArea = area;
 }

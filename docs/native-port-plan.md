@@ -55,10 +55,10 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
    time is spread over the 3D path. The fades that went to the CPU, the worst drops of that run, are solved (docs/decomp-notes.md).
 4. **Structures of SDK 4.1 against 4.2.** WMStatus (0x7D0 bytes) was checked; OSThread, alarms and FS archives work in every run so far but were
    not all compared field by field. DoS's bugs came mostly from here.
-5. **The online code** (DWC, WiFi, CPS/SSL, WM in overlay 39) has not been entered at all. A request without an answer waits for good.
-6. **Story states.** The room scan starts from a new game's data. Events, Barlowe's fight and Dracula's normal start were not seen.
+5. **The online code** (DWC, WiFi, WM in overlay 39) comes back from every menu on the PC (docs/decomp-notes.md). Not yet on the MiSTer.
+6. **Story states.** The room scan starts from a new game's data. Events and Dracula's normal start were not seen.
 
 ## Not tested
-On the PC: the wireless and WFC menus, the shop, the bonus modes from the menu, the three area 19 rooms that need them, touch in Albus's mode, French.
-On the MiSTer: saving, CRT and a long session. (The fades: `measure` of 02418d5 went from 773 late frames to 11 and from 311 sound gaps to 2; the
+On the PC: the three area 19 rooms that need the bonus modes, and those modes beyond their first minute.
+On the MiSTer: the online menus, bonus modes, shop and French (`tools/check/menu_run.sh` plays them on the PC), saving, CRT and a long session. (The fades: `measure` of 02418d5 went from 773 late frames to 11 and from 311 sound gaps to 2; the
 start and the monastery played fluidly.)
