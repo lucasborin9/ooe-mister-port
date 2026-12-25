@@ -249,7 +249,7 @@ like-for-like comparison.
 - **Checked:** five rooms, all recordings and the story after the film are the same as before; in the story only the map's blinking
   position dot is at another point of its blink, since the film ends a frame later.
 
-## Thin lines between tiles (2026-12-25, from DoS's GitHub issue 1; fixed on the PC, to be seen on the MiSTer)
+## Thin lines between tiles (2026-12-25, from DoS's GitHub issue 1; fixed; the user sees none on the MiSTer)
 - **The causes** are in DoS's `docs/native-port-plan.md`: mirrored tiles a quarter of a texel back, corners a little off the pixel, and
   Pinedra's two samples a pixel with the texture at its middle. Mostly at 2.5x (fill), a few at 2x.
 - **The fix:** `FitAxis`, `FitQuad` (gpu3d_gl.c) and `Side`, `Sides` (gpu2d_gl.c) put quads that aren't turned or in perspective on whole
@@ -261,5 +261,6 @@ like-for-like comparison.
 - **Left:** a row between the text box and its gold frame in one frame of its opening (the frame is a stretched OBJ), and a few pixels in the 3D
   models.
 - **Cost:** room 6:0:15, 891 polygons, 3D drawing 2.3 -> 3.8 ms a frame under qemu, which makes such sums dear; 5.9 before the sides
-  came from a table and equal numbers were compared by their bits. The MiSTer's logs tell it as "3D".
+  came from a table and equal numbers were compared by their bits. On the MiSTer (cab7180, 8,000 frames)
+  the 3D drawing took 1.35 ms a frame on average, 2.9 at most, and play held 60 fps.
 - Sound as before in the gate's rooms and the story.
