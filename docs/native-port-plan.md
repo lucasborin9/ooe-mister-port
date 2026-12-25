@@ -52,7 +52,7 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 2. **Waits that only show on hardware or late in the game.** Two waits (OS_Init's, the display list's) and the film's cost time in this session, and
    only running found them. *Watch:* `Game code at ... waited` lines in the logs, frames at 5 ms steps.
 3. **Speed in rooms not yet played.** The three rooms that missed 60 fps hold it since 0ba60cd (played tour, 2026-12-25: 60.0 fps in all eleven
-   places). `tour full` has not run since.
+   places). A tour that replays them holds it too (d2662c5). `tour full` has not run since.
 4. **Structures of SDK 4.1 against 4.2.** WMStatus (0x7D0 bytes) was checked; OSThread, alarms and FS archives work in every run so far but were
    not all compared field by field. DoS's bugs came mostly from here.
 5. **The online code** (DWC, WiFi, WM in overlay 39) comes back from every menu on the PC (docs/decomp-notes.md). Not yet on the MiSTer.

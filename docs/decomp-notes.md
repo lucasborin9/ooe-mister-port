@@ -226,3 +226,11 @@ like-for-like comparison.
   `Decode` (gpu3d_gl.c) worked out format and slot for each texel; now one loop per format, 5 to 10 times faster under qemu, same
   texels. Textures without partial alpha are kept as RGBA5551, which is exact (`DOS_GL_TEX16=0`: all in 32 bits). Not yet timed on the MiSTer.
 - **At a test place's start** (frames 22 to 25) 41 to 110 ms frames: the test room's own jump, its load and every texture at once.
+
+## The first replayed tour (d2662c5, 2026-12-25, MiSTer)
+- **All ten recordings stayed on the user's path** to the end, and all twelve places held 60.0 fps, lowest 5 s 59.7 or more, game thread
+  6.8 to 9.2 ms at the median, no sound gaps. The user says the controls are right; SDL opens only our pad.
+- **A screen's textures at once take about 40 % less:** 66 of them 107 → 57 ms, 45: 77 → 42, 15 in play: 19 → 11. The door that was late
+  had 29 (33 ms); by this it should fit, but the tour did not have the door walk. It has now (`doors`, first place).
+- **What is left:** single late frames (23 to 33 ms, the same frames in both runs) after a door or the pause menu, where some 1,000 tiles
+  change at once: in water 1633, 1717, 1720, in warp 592, 3334, 3335. One each time, left alone.

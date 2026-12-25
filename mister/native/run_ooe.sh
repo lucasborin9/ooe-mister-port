@@ -4,11 +4,11 @@
 #   sh /media/fat/ooe-native/run_ooe.sh measure  plays by itself (~3 min) and notes where the time goes from frame 2700 on:
 #                                                 the prologue's voices and the first rooms (PROFILE_FROM=<frame> to choose). It starts
 #                                                 without a save and never touches yours; leave the controller alone
-#   sh /media/fat/ooe-native/run_ooe.sh tour     twelve places chosen for what they draw, four of them bosses and two rooms by the date, a minute each
-#                                                 (~15 min), and a summary at the end; leave the controller alone
+#   sh /media/fat/ooe-native/run_ooe.sh tour     thirteen places chosen for what they draw, four of them bosses and two rooms by the date, a minute each
+#                                                 (~16 min), and a summary at the end; leave the controller alone
 #   ... tour quick (three places, 30 s each, twice: ~4 min), tour full (every place, ~22 min), tour soak <area>:<sector>:<room>
 #                                                 (one room for 20 min, to look for hangs)
-#   sh /media/fat/ooe-native/run_ooe.sh play     you play the tour's places and a walk through doors, a minute each (13 min). It
+#   sh /media/fat/ooe-native/run_ooe.sh play     you play the tour's fixed places, a minute each (13 min). It
 #                                                 measures as the tour does and keeps your buttons in played/: from then on the
 #                                                 tour plays those places as you did (TOUR_SCRIPTED=1: its own presses again).
 #   ... play water warp ...                       only these places, in place of their earlier recordings
@@ -141,13 +141,13 @@ elif [ "$SECS" = tour ] || [ "$SECS" = play ]; then
   # with a level 30 Shanoa who can't die, and two glyphs that draw much. A place is <name>,<script>,<area>:<sector>:
   # <room>[:<x>:<y>]; the script is storm (both glyphs without pause), walk, right (through the doors) or still.
   # TOUR_ROOMS="..." picks others, a plain <area>:<sector>:<room>[:<x>:<y>] is a storm
-  # The most enemies (Ruvas Forest, 15 screens wide), many in little space, the most 3D, the most textures of a common
+  # Five doors in a row, the most enemies (Ruvas Forest, 15 screens wide), many in little space, the most 3D, the most textures of a common
   # room, Kalidus Channel's water (slow until its DMA wait was fixed), a warp room; then Maneater, Eligor, Rusalka and Dracula
-  TOUR="wide,storm,4:0:4 enemies,storm,17:0:10 3d,storm,6:0:15 textures,storm,5:0:2 water,storm,6:0:2 warp,walk,8:2:4
+  TOUR="doors,right,0:0:5 wide,storm,4:0:4 enemies,storm,17:0:10 3d,storm,6:0:15 textures,storm,5:0:2 water,storm,6:0:2 warp,walk,8:2:4
     maneater,storm,17:0:7:128:160 eligor,storm,0:8:14:128:160 rusalka,storm,7:1:2:256:160 dracula,storm,0:11:0:100:160:0:16"
-  # A big room, the most things alive, five doors in a row, a quiet room; then Arthroverta (the most textures), Blackmore, Death,
+  # A big room, the most things alive, a quiet room; then Arthroverta (the most textures), Blackmore, Death,
   # Brachyura (in Boss Rush mode, where he comes by himself)
-  FULL="big,storm,10:0:17 crowd,storm,0:10:2 doors,right,0:0:5 quiet,still,0:10:7 statue,storm,7:0:21 arthrov,storm,18:0:19:128:160
+  FULL="big,storm,10:0:17 crowd,storm,0:10:2 quiet,still,0:10:7 statue,storm,7:0:21 arthrov,storm,18:0:19:128:160
     blackmore,storm,0:2:12:128:160 death,storm,0:6:20:128:160 brachyura,storm,9:0:5:128:2650:0:16"
   # The slowest three so far. By the PC only, until the first tour on the MiSTer says which they are
   QUICK="3d,storm,6:0:15 warp,walk,8:2:4 rusalka,storm,7:1:2:256:160"
@@ -158,7 +158,7 @@ elif [ "$SECS" = tour ] || [ "$SECS" = play ]; then
   case "$KIND" in
     play)
       PLACES=
-      for PLACE in doors,right,0:0:5 $TOUR; do
+      for PLACE in $TOUR; do
         [ $# -lt 2 ] && PLACES="$PLACES $PLACE"
         for WANT in "$@"; do [ "$WANT" = "${PLACE%%,*}" ] && PLACES="$PLACES $PLACE"; done
       done
