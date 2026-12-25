@@ -153,8 +153,8 @@ Found by reading the code. In play only the title and name entry were tried.
 
 ## The 3D commands' way in (speed, 2026-12-25; proven on the PC, not yet timed on the MiSTer)
 - **Counts a frame** (frames 600-1200, storm): 19,290 commands in 6:0:15, 12,839 in 8:2:4, 9,165 in 6:0:2; nearly all are single stores to the
-  ports, each through a general stub. Two functions make most of them: `func_020346e8` (a 16 by 16 tile of a 3D background, 21 stores,
-  830 calls in 6:0:15) and `func_02029808` (a sprite's part, 26 stores, 140 calls). They are PoR's strip drawer and sprite quad.
+  ports, each through a general stub. Two functions make most of them: `func_020346e8` (a 16 by 16 tile of a 3D background, 18 stores,
+  830 calls in 6:0:15) and `func_02029808` (a sprite's part, 22 stores, 140 calls). They are PoR's strip drawer and sprite quad.
 - **What changed:** both functions are one host call each (`TakeQuad` in `gx_ports.c`, only if the sum of their code is the known one); other
   plain stores have a short stub that saves only what a call may change, where the flags aren't needed after it; the frequent commands
   have functions of their own instead of `Execute`; a polygon inside the view is projected with NEON; BEGIN_VTXS no longer has a NORMAL lit
