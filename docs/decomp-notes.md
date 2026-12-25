@@ -234,3 +234,17 @@ like-for-like comparison.
   had 29 (33 ms); by this it should fit, but the tour did not have the door walk. It has now (`doors`, first place).
 - **What is left:** single late frames (23 to 33 ms, the same frames in both runs) after a door or the pause menu, where some 1,000 tiles
   change at once: in water 1633, 1717, 1720, in warp 592, 3334, 3335. One each time, left alone.
+
+## The film's crackle (user's report, 2026-12-25; fixed on the PC, to be heard on the MiSTer)
+- **The film's sound:** two rings of 130 blocks of 128 samples (48 kHz), an SND alarm each block (2.67 ms) whose handler (0x0222454C) only
+  counts it as played. The decoder (0x02224168) writes on while written - played is under 130, so right behind the channel.
+- **The fault:** the layer reads a channel's samples a driver's period (5.2 ms) at a time, but its alarms went by the clock. A block counted as
+  played was often not read yet, and the decoder wrote over it: a jump at each period. Two alarms due in one period also came as one, so on
+  a slow tick the count fell behind. An alarm whose handler counts (`pc_snd_alarm_counts`, ooe_boot.c) now goes by what the mixer has
+  read, a block behind, and leaves none out (`RunAlarms`, snd.c).
+- **Not DoS's fault:** there the handler fills the block that starts, and the cure was alarms two periods early (`AlarmLead`). That is for SDKs
+  before 3 only and off here; it would do harm in the film.
+- **Measured** with `tools/check/sound_jumps.py` on a dump of 5,000 frames from the start (`60:A*6,700:START,1200:START`): 6,326 jumps before,
+  204 after, none at a fixed distance; the same 204 with the driver's tick held to every 11 ms.
+- **Checked:** five rooms, all recordings and the story after the film are the same as before; in the story only the map's blinking
+  position dot is at another point of its blink, since the film ends a frame later.

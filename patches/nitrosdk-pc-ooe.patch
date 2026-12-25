@@ -4199,7 +4199,7 @@ index 517eb9d..4be9ebf 100644
      sTicking = FALSE;
  }
 diff --git a/sdk/nitro/arm7/snd.c b/sdk/nitro/arm7/snd.c
-index b6a3fd8..2d2bba6 100644
+index b6a3fd8..a8fbccd 100644
 --- a/sdk/nitro/arm7/snd.c
 +++ b/sdk/nitro/arm7/snd.c
 @@ -60,8 +60,15 @@ static void SetChannelTimer(int ch, u32 timer) {
@@ -4230,7 +4230,7 @@ index b6a3fd8..2d2bba6 100644
  
      pc_snd_reg_write(SND_REG_CNT(ch), 0, 4);
      pc_host->sound_set_source((unsigned int)ch, data);
-@@ -113,9 +120,24 @@ static void SetAlarms(u32 mask, BOOL start) {
+@@ -113,9 +120,34 @@ static void SetAlarms(u32 mask, BOOL start) {
      }
  }
  
@@ -4249,14 +4249,35 @@ index b6a3fd8..2d2bba6 100644
 +#endif
 +}
 +
-+static void RunAlarms(unsigned long long time) {
++// ooe-mister: whether the game's handler of this alarm counts the blocks played, as OoE's film does, and the film then
++// writes over them. A channel's samples are read a driver's period (5.2 ms) at a time, so by the clock a block is over
++// before it is read: such an alarm goes by what the mixer has read, a block behind, and leaves out no period
++__attribute__((weak)) int pc_snd_alarm_counts(int alarm);
++
++// mixed: the channels' samples are read up to this time
++static void RunAlarms(unsigned long long time, BOOL mixed) {
      for (int i = 0; i < SND_ALARM_COUNT; i++) {
          Alarm *alarm = &sAlarms[i];
-+        const unsigned long long now = time + AlarmLead(alarm);
++        const BOOL counts = pc_snd_alarm_counts != NULL && alarm->active && alarm->period != 0 && pc_snd_alarm_counts(i);
++        if (counts && !mixed) {
++            continue;
++        }
++        const unsigned long long now = counts ? time - alarm->period : time + AlarmLead(alarm);
          if (!alarm->active || now < alarm->next) {
              continue;
          }
-@@ -137,11 +159,25 @@ static void Execute(const SNDCommand *command) {
+@@ -123,6 +155,10 @@ static void RunAlarms(unsigned long long now) {
+             alarm->active = FALSE;
+         } else {
+             alarm->next += alarm->period;
++            for (int k = 0; counts && k < 16 && alarm->next <= now; k++) {
++                pc_pxi_send_to_arm9(PXI_FIFO_TAG_SOUND, (u32)i | (u32)alarm->id << 8);
++                alarm->next += alarm->period;
++            }
+             if (alarm->next <= now) {
+                 // An alarm that fell far behind goes off once, not once for every period it missed
+                 alarm->next = now + alarm->period;
+@@ -137,11 +173,25 @@ static void Execute(const SNDCommand *command) {
      const uintptr_t *ptr = command->arg;
      const u32 arg[4] = {(u32)ptr[0], (u32)ptr[1], (u32)ptr[2], (u32)ptr[3]};
  
@@ -4283,7 +4304,7 @@ index b6a3fd8..2d2bba6 100644
      case SND_COMMAND_STOP_SEQ:
          pc_snd_seq_stop((int)arg[0]);
          break;
-@@ -260,6 +296,15 @@ void pc_arm7_snd_tick(void) {
+@@ -260,9 +310,18 @@ void pc_arm7_snd_tick(void) {
          pc_snd_reg_write(SND_REG_SOUNDCNT, SOUNDCNT_ENABLE | MASTER_VOLUME_MAX, 2);
          sNextUpdate = now;
      }
@@ -4298,7 +4319,18 @@ index b6a3fd8..2d2bba6 100644
 +    }
      while (now >= sNextUpdate) {
          pc_host->sound_advance(sNextUpdate);
-         RunAlarms(sNextUpdate);
+-        RunAlarms(sNextUpdate);
++        RunAlarms(sNextUpdate, TRUE);
+         pc_snd_seq_update();
+         pc_snd_channel_update();
+         if (sSharedWork != NULL) {
+@@ -270,5 +329,5 @@ void pc_arm7_snd_tick(void) {
+         }
+         sNextUpdate += TIMER_PERIOD_NS;
+     }
+-    RunAlarms(now);
++    RunAlarms(now, FALSE);
+ }
 diff --git a/sdk/nitro/card/card.c b/sdk/nitro/card/card.c
 index eb30e90..024ca90 100644
 --- a/sdk/nitro/card/card.c

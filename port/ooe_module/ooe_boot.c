@@ -301,6 +301,16 @@ static void PatchMovieWait(void) {
     w[8] = 0x0A000000u | (((sMovieSlot - MOVIE_SPIN_END - 8u) >> 2) & 0x00FFFFFFu);
 }
 
+// The SDK layer's question for each sound alarm (sdk/nitro/arm7/snd.c, weak there). The film's handler only counts a block of
+// 128 samples as played, and the decoder writes over it: told so by the clock, before the mixer had read the block, it
+// spoiled the sound about to be played, a crackle at each of the driver's periods
+#define ALARM_HANDLERS 0x020F8AC0u // SNDi_SetAlarmHandler's table (0x02009BE8): 12 bytes each, the handler first
+#define MOVIE_ALARM 0x0222454Cu
+
+int pc_snd_alarm_counts(int alarm) {
+    return *(volatile unsigned int *)(PcAddress)(ALARM_HANDLERS + (unsigned int)alarm * 12u) == MOVIE_ALARM;
+}
+
 // The library functions in an overlay (the wireless ones, in overlay 39), once it is in memory
 static void PatchOverlay(unsigned int overlay) {
     if (overlay == 23u) {
