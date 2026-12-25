@@ -264,3 +264,12 @@ like-for-like comparison.
   came from a table and equal numbers were compared by their bits. On the MiSTer (cab7180, 8,000 frames)
   the 3D drawing took 1.35 ms a frame on average, 2.9 at most, and play held 60 fps.
 - Sound as before in the gate's rooms and the story.
+- **On the MiSTer** (cab7180, first session, 2.2 min): 60 fps in play at 2.5x, the 3D's drawing 1.7 to 2.9 ms a frame.
+
+## The film's stalls and the SD card (2026-12-25; fixed on the PC, to be measured on the MiSTer)
+- **Seen in the sessions' logs:** in the film, three or four frames that take about half a second together, with 3 sound gaps, at another moment each
+  time (51 to 58 fps in that 5 s). In the measure run a film frame took 116 ms with 63 ms of CPU: the rest was waiting.
+- **Likely cause:** the host reads the ROM from the SD card as the game asks, and a card can hold a read back for some 100 ms. Not proven: no
+  log times the reads.
+- **Now** the whole ROM is read once at the start on a thread of low priority (`ReadAhead`, host/rom.c), so the system has it in memory
+  before the film. The log says when: "The ROM was read ahead". `NITROSDK_PC_ROM_AHEAD=0`: not.
