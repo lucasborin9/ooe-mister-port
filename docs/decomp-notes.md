@@ -150,3 +150,19 @@ Found by reading the code. In play only the title and name entry were tried.
   0 of 60, and real stops are still caught. PoR's and DoS's `nsp_mister.c` have the same code.
 - **Tested on a mock SD card in the container** (the package's own scripts, the ARM programs under qemu, Pinedra's driver
   emulated): the setup finds, checks and copies the ROM and can run twice, `play.sh`, `measure`, `tour quick`.
+
+## The 3D commands' way in (speed, 2026-12-25; proven on the PC, not yet timed on the MiSTer)
+- **Counts a frame** (frames 600-1200, storm): 19,290 commands in 6:0:15, 12,839 in 8:2:4, 9,165 in 6:0:2; nearly all are single stores to the
+  ports, each through a general stub. Two functions make most of them: `func_020346e8` (a 16 by 16 tile of a 3D background, 21 stores,
+  970 calls in 6:0:15) and `func_02029808` (a sprite's part, 25 stores). They are PoR's strip drawer and sprite quad.
+- **What changed:** both functions are one host call each (`TakeQuad` in `gx_ports.c`, only if the sum of their code is the known one); other
+  plain stores have a short stub that saves only what a call may change, where the flags aren't needed after it; the frequent commands
+  have functions of their own instead of `Execute`; a polygon inside the view is projected with NEON; BEGIN_VTXS no longer has a NORMAL lit
+  that a COLOR then replaces. `DOS_GX_FAST` switches them (sum of 1, 2, 4, 8; 0 for none).
+- **The game reads what it never wrote:** the strip drawer `func_02052270` sends its first two texture coordinates from its caller's stack,
+  unset. They hold what the host left there, so **the gate's picture in 6:0:15 differs between any two builds** whose code differs
+  in stack use. Shown by painting the stack: the paint came out as the coordinates. To compare builds, zero these two (stores at
+  0x02052430-0x020524d8 with r6 = 1) in a test copy of both.
+- **The profile's large unnamed libc symbol** (0x17766) is `__libc_do_syscall`, where a sleep returns. Most fits the spin watch
+  (`preempt.c`), which wakes each millisecond on the profiler's own tick: its share is far more than its cost. `OnSignal`'s first
+  instruction is overcounted the same way.

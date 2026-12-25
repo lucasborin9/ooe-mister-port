@@ -544,6 +544,7 @@ static void MarkUsed(const Gpu3dPolygonList *list) {
     memset(sUsedPalette, 0, sizeof sUsedPalette);
     for (int i = 0; i < list->count; i++) {
         const Gpu3dPolygon *p = &list->polygons[i];
+        __builtin_prefetch(p + 4); // ooe-mister: each is 380 bytes on from the last, a wait for memory each time
         if (p->texImage == param && p->paletteBase == palette) {
             continue;
         }
