@@ -2,6 +2,7 @@
 # played.sh [NAME ...]: plays the user's recordings (played/, from run_ooe.sh play on the MiSTer) on the PC, unpaced, and says
 # whether Shanoa stays on the recorded path: x,y and room each second. GIVE_UP=2 stops waits as the MiSTer does.
 # With SUMS=<tag> the pictures and the sound are kept as gate.sh does (/tmp/gate-played), BASE=<tag> compares with those.
+# (the last frame, 3660, is left out: a run may end before it is summed)
 . "$(dirname "$0")/lib.sh"
 P="${PLAYED:-$CHECK/../../played}"; D=/tmp/played; G=/tmp/gate-played; bad=0
 [ $# -gt 0 ] || set -- $(cd "$P" && ls *.inputs 2>/dev/null | sed 's/\.inputs$//')
@@ -20,7 +21,7 @@ while [ $# -gt 0 ]; do   # six at a time
     WHERE=$(awk 'NR == FNR { a[NR] = $0; next } !at && $0 != a[FNR] { at = FNR } END { print at ? "off the path from second " at : FNR ? "on the path" : "NO OUTPUT" }' "$P/$n.path" "/tmp/played-$n.path")
     echo "$n: status $(docker exec "$CONTAINER" cat "$D/run-$n/status"), $WHERE"
     if [ -n "${BASE:-}" ]; then
-      for x in sum raw; do docker exec "$CONTAINER" cmp -s "$G/$BASE-$n.$x" "$G/${SUMS:-last}-$n.$x" && echo "  $x same as $BASE" || { echo "  $x DIFFERS from $BASE"; bad=1; }; done
+      for x in sum raw; do docker exec "$CONTAINER" bash -c 'a=$1 b=$2; [ "$3" = raw ] && exec cmp -s "$a" "$b"; cmp -s <(head -n 3659 "$a") <(head -n 3659 "$b")' _ "$G/$BASE-$n.$x" "$G/${SUMS:-last}-$n.$x" $x && echo "  $x same as $BASE" || { echo "  $x DIFFERS from $BASE"; bad=1; }; done
     fi
   done
 done

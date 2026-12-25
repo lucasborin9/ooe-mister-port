@@ -208,3 +208,21 @@ every entry opens and comes back, and the modes play. The network is `port/nsp_m
 - **The profile's large unnamed libc symbol** (0x17766) is `__libc_do_syscall`, where a sleep returns. Most fits the spin watch
   (`preempt.c`), which wakes each millisecond on the profiler's own tick: its share is far more than its cost. `OnSignal`'s first
   instruction is overcounted the same way.
+
+## The first played tour (0ba60cd, 2026-12-25, MiSTer)
+| Place | fps, tour of 62b27fa | fps, played | lowest 5 s | game thread, before → now (median) |
+|---|---|---|---|---|
+| warp 8:2:4 | 47 | 60.0 | 59.9 | 19.3 → 9.3 ms |
+| water 6:0:2 | 53 | 60.0 | 60.0 | 17.5 → 8.9 ms |
+| 3d 6:0:15 | 53 | 60.0 | 59.9 | 16.8 → 9.3 ms |
+
+All eleven places: 60.0 fps, lowest 5 s 59.8 or more, no sound gaps; the summary counts 2 late frames (35 and 25 ms), both at doors.
+The late frame about every 64 frames is gone (the game's thread at nice -10). Buttons differ from the scripted tour's, so this is not a
+like-for-like comparison.
+- **A button stuck for a whole run** (RIGHT in water, B in warp): SDL opened the real pad beside ours and read once what was held on it.
+  MiSTer's main program keeps that pad to itself, so its release never came. `InputOpen` (mister_present.c) now has SDL ignore every
+  pad but ours. In ordinary play too, a button held while the game started stayed down. PoR's and DoS's native packages have the same code.
+- **The late frames at doors:** a new screen's textures all come in one frame (29 of 128 x 128 at the worst: 33 ms of drawing, 20 of it CPU).
+  `Decode` (gpu3d_gl.c) worked out format and slot for each texel; now one loop per format, 5 to 10 times faster under qemu, same
+  texels. Textures without partial alpha are kept as RGBA5551, which is exact (`DOS_GL_TEX16=0`: all in 32 bits). Not yet timed on the MiSTer.
+- **At a test place's start** (frames 22 to 25) 41 to 110 ms frames: the test room's own jump, its load and every texture at once.
