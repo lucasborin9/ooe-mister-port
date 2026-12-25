@@ -248,3 +248,18 @@ like-for-like comparison.
   204 after, none at a fixed distance; the same 204 with the driver's tick held to every 11 ms.
 - **Checked:** five rooms, all recordings and the story after the film are the same as before; in the story only the map's blinking
   position dot is at another point of its blink, since the film ends a frame later.
+
+## Thin lines between tiles (2026-12-25, from DoS's GitHub issue 1; fixed on the PC, to be seen on the MiSTer)
+- **The causes** are in DoS's `docs/native-port-plan.md`: mirrored tiles a quarter of a texel back, corners a little off the pixel, and
+  Pinedra's two samples a pixel with the texture at its middle. Mostly at 2.5x (fill), a few at 2x.
+- **The fix:** `FitAxis`, `FitQuad` (gpu3d_gl.c) and `Side`, `Sides` (gpu2d_gl.c) put quads that aren't turned or in perspective on whole
+  window pixels, the texture a tenth of a texel inside.
+- **OoE cuts a sprite into pieces, some scaled and some not:** with only the unscaled ones moved, a gap a pixel high opened between them.
+  So scaled quads and those without a texture have their sides moved by the same rule.
+- **Nine recordings, 1,165 frames, Mesa, pixels in lines before and after:** 2.5x 302,748 -> 1,728; 2x 1,239 -> 653. Pinedra's model, the worst
+  frame of five recordings: no line left. At 1x the match with the software picture is the same to 0.001 %.
+- **Left:** a row between the text box and its gold frame in one frame of its opening (the frame is a stretched OBJ), and a few pixels in the 3D
+  models.
+- **Cost:** room 6:0:15, 891 polygons, 3D drawing 2.3 -> 3.8 ms a frame under qemu, which makes such sums dear; 5.9 before the sides
+  came from a table and equal numbers were compared by their bits. The MiSTer's logs tell it as "3D".
+- Sound as before in the gate's rooms and the story.
