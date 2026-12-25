@@ -14,6 +14,7 @@
 // - windows 0 and 1 cut the screen into rectangles; a layer that shows in only some is drawn in each, scissored
 // - alpha blending (BLDCNT effect 1) for semi-transparent OBJs and first-target layers, over whatever is below
 // - fades (BLDCNT 2 and 3) of the whole picture and master brightness as a white or black quad over the screen
+// - a fade of the backdrop alone in the colour the screen is cleared with
 // What it doesn't draw, g2gl_unsupported tells (the host then draws that screen in software): affine and extended
 // BGs, bitmap OBJs, the OBJ window, mosaic, fades of some layers only, windows that turn a blend or fade off.
 #include "gpu2d_gl.h"
@@ -275,7 +276,7 @@ typedef struct Mix {
 static Mix MixOf(const G2glEngine *e, bool on) {
     const int a = e->bldalpha & 31, b = (e->bldalpha >> 8) & 31;
     Mix m = {on, a > 16 ? 16 : a, b > 16 ? 16 : b};
-    m.on = on && !(m.eva == 16 && m.evb == 0);
+    m.on = on && (e->bldcnt & 0x3f00) && !(m.eva == 16 && m.evb == 0); // without a second target nothing mixes
     return m;
 }
 
@@ -812,6 +813,23 @@ int g2gl_init(void) {
 
 void g2gl_set_always_decode(int on) { sAlwaysDecode = on != 0; }
 
+// A fade of the backdrop alone: OoE's fades, which go by the master brightness, set one as well. The colour the screen is
+// cleared with takes it. Sprites that blend with the backdrop would need it as it was
+static bool BackdropFade(const G2glEngine *e) {
+    const uint32_t all = ((e->dispcnt >> 8) & 31) | 0x20;
+    return (e->bldcnt & 0x80) && (e->bldcnt & all) == 0x20 && !(e->bldcnt & 0x2000);
+}
+
+static uint16_t Faded(uint16_t colour, int evy, bool up) {
+    uint16_t out = 0;
+    evy = evy > 16 ? 16 : evy;
+    for (int shift = 0; shift < 15; shift += 5) {
+        const int c = (colour >> shift) & 31;
+        out |= (uint16_t)((up ? c + (((31 - c) * evy) >> 4) : c - ((c * evy) >> 4)) << shift);
+    }
+    return out;
+}
+
 const char *g2gl_unsupported(int engine, const G2glEngine *e) {
     const uint32_t d = e->dispcnt;
     const int display = (d >> 16) & (engine == 0 ? 3 : 1);
@@ -856,7 +874,7 @@ const char *g2gl_unsupported(int engine, const G2glEngine *e) {
     const int effect = (e->bldcnt >> 6) & 3;
     const uint32_t all = on | 0x20, first = e->bldcnt & all;
     const bool fade = effect >= 2 && first && (e->evy & 31);
-    if (fade && first != all) {
+    if (fade && first != all && !BackdropFade(e)) {
         return "fade of some layers";
     }
     if ((d & 0x6000) && (fade || (MixOf(e, true).on && (semi || (effect == 1 && first))))) {
@@ -896,7 +914,11 @@ void g2gl_draw(int engine, const G2glEngine *e, const G2glRect *rect, int y0, in
     sMemory[engine][R_BGEXT] = e->bgExt;
     sMemory[engine][R_OBJEXT] = e->objExt;
     LookAtPalette(engine, e->pal);
-    const uint32_t back = sLut[engine][0];
+    const int effect = (e->bldcnt >> 6) & 3;
+    // With other layers on, a fade of the backdrop alone isn't one of the picture (below)
+    const bool backdropFade = BackdropFade(e) && (d & 0x1f00);
+    const uint32_t back = backdropFade ? Rgba(Faded((uint16_t)(e->pal[0] | e->pal[1] << 8), e->evy & 31, effect == 2))
+                                       : sLut[engine][0];
     gl_ClearColor((back & 255) / 255.0f, ((back >> 8) & 255) / 255.0f, ((back >> 16) & 255) / 255.0f, 1.0f);
     gl_Clear(K_COLOR_BUFFER_BIT);
 
@@ -935,7 +957,6 @@ void g2gl_draw(int engine, const G2glEngine *e, const G2glRect *rect, int y0, in
         g_g2gl_stats.sprites++;
     }
 
-    const int effect = (e->bldcnt >> 6) & 3;
     for (int prio = 3; prio >= 0; prio--) {
         for (int layer = 3; layer >= -1; layer--) {
             const int bit = layer < 0 ? 4 : layer; // the OBJs last, over the BGs of their priority
@@ -973,7 +994,7 @@ void g2gl_draw(int engine, const G2glEngine *e, const G2glRect *rect, int y0, in
         }
     }
     SetBox(0, y0, 256, y1);
-    if (effect >= 2 && (e->bldcnt & 0x3f)) {
+    if (effect >= 2 && (e->bldcnt & 0x3f) && !backdropFade) {
         MasterBright((uint16_t)((effect - 1) << 14 | (e->evy & 31)));
     }
     MasterBright(e->masterBright);

@@ -131,8 +131,16 @@ Found by reading the code. In play only the title and name entry were tried.
   MiSTer's scripts run. **On the real clock a busy PC stops for good** at a room's opening fade: that picture is drawn in
   software (110 ms under qemu), six frames fall behind, the next one starts, and the game's code never runs. The fixed
   clock can't do that, so nothing ships with the real one.
-- **Fades of only some layers are drawn in software** (`g2gl_unsupported`): the boot, the film, fades in dialogue, and 7 to 9
-  frames each time the pause menu or the map opens or closes; doors don't. To measure on the MiSTer in a heavy room.
+- **Fades, solved after the first MiSTer run:** the game's fade (0x0202732C) sets the master brightness, then BLDCNT's fade for the
+  sprites and right after it for the backdrop alone, which stays. The GPU path took that for a fade of some layers and gave the screen
+  to the software renderer: on the MiSTer 754 of the 773 late frames of `measure`, 40 ms each, and the sound gaps with them. Now the
+  clear colour takes the backdrop's fade (`BackdropFade`, `port/gl2d`). Recorded frames through `gpuframe` (`DOS_HASH=1`): 1040 screens
+  of play unchanged, only the former software ones differ, by rounding. On the PC's emulated driver the opening went from 244 late
+  frames to 3. Fades of single layers still go to software; `DOS_GPU_WHY=1` logs the registers of such screens (none seen). Without a
+  second target, semi-transparent sprites are now drawn opaque, as on the DS. The gate's picture sum also holds texture places, so it
+  differs from older builds in play too: new baseline.
+- **First tour on the MiSTer (62b27fa):** nine places of twelve at 59.5 fps or more. Too slow by the game's own thread: warp 8:2:4 (47 fps,
+  19.3 ms), water 6:0:2 (53 fps, 17.5 ms), 3d 6:0:15 (53 fps, 16.8 ms).
 
 ## The package (step 8)
 - `launcher.txt` still named PoR's shortcut, so the menu entry would have started nothing. Found by reading it, not by a test:

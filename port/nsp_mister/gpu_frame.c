@@ -41,6 +41,7 @@ static bool sSoftware[2];
 static const char *sLate[2]; // found after the first line of the last frame
 static const Gpu3dRenderer *sSoft;
 static const char *sForced;
+static bool sWhy; // DOS_GPU_WHY=1: the registers of each new kind of screen drawn in software
 
 static double Now(void) {
     struct timespec ts;
@@ -65,6 +66,7 @@ const Gpu3dRenderer *dos_gpu_frame_open(void *(*proc)(const char *name)) {
     }
     dos_gl3d_set_composite(1);
     sForced = getenv("DOS_GPU_SOFTWARE");
+    sWhy = getenv("DOS_GPU_WHY") != NULL;
     sOpen = true;
     return &sRenderer;
 }
@@ -216,6 +218,14 @@ void dos_gpu_frame_plan(void) {
                 g_dos_gpu_times.reason[engine] = why;
             }
             g_dos_gpu_times.software[engine]++;
+            static uint32_t told[2][3];
+            const uint32_t *r = first.regs[engine], now[3] = {r[0] & 0xffffff8f, r[0x50 / 4] & 0xffff, r[0x48 / 4]};
+            if (sWhy && memcmp(told[engine], now, sizeof now) != 0) {
+                memcpy(told[engine], now, sizeof now);
+                fprintf(stderr, "[gpu] why: frame %u %c: %s: dispcnt %08x bldcnt %04x bldalpha %04x evy %u win %08x %08x %08x bgcnt %08x %08x backdrop %04x\n",
+                        g_dos_frame.number, "AB"[engine], why, r[0], now[1], r[0x50 / 4] >> 16, r[0x54 / 4] & 31, r[0x40 / 4], r[0x44 / 4], r[0x48 / 4],
+                        r[2], r[3], *(const uint16_t *)(uintptr_t)(0x05000000 + engine * 0x400));
+            }
         }
     }
     if (sSoftware[0]) {

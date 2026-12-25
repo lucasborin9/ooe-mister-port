@@ -9,6 +9,7 @@
 //   DOS_LAYOUT=1x|big|pip|int   the screens side by side at the DS's size (default), one at 2.5 times, or the MiSTer's
 //                           big screen with the small one over it, at 2.5x or 2x (only compared well at 1x and big)
 //   DOS_WINDOW=<frame>      writes the whole window at that frame as <folder>/window.ppm
+//   DOS_HASH=1             prints a sum of each screen's pixels, to compare two builds
 //   DOS_WORST=<n>           writes the n worst frames as <folder>/<frame>-<screen>.ppm: ours, software, difference
 // The recordings and pictures hold game data from the user's ROM: they stay out of the repository.
 #include "frame_state.h"
@@ -200,6 +201,13 @@ int main(int argc, char **argv) {
                         }
                     }
                     continue;
+                }
+                if (getenv("DOS_HASH") != NULL) {
+                    uint32_t h = 2166136261u;
+                    for (int i = 0; i < 256 * 192; i++) {
+                        h = (h ^ sOurs[s][i]) * 16777619u;
+                    }
+                    printf("hash %u %d %08x\n", g_dos_frame.number, s, h);
                 }
                 int off = 0;
                 for (int i = 0; i < 256 * 192; i++) {

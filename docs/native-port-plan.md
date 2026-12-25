@@ -51,9 +51,8 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
    counterpart in PoR, a game function would have to be found from that profile. *Watch:* the water rooms, warp rooms, Rusalka.
 2. **Waits that only show on hardware or late in the game.** Two waits (OS_Init's, the display list's) and the film's cost time in this session, and
    only running found them. *Watch:* `Game code at ... waited` lines in the logs, frames at 5 ms steps.
-3. **Fades of only some layers go to the CPU.** Opening the pause menu or the map draws 7 to 9 frames in software, up to 57 ms each on the
-   PC in a heavy room. The second screen also had 34 such
-   frames in 5 s in a warp room. *Watch:* `software` in the `.frames` file. The fix would be in `port/gl2d`, for all three games.
+3. **Three rooms miss 60 fps by the game's own thread** (first tour): warp rooms 47 fps, Kalidus Channel 53. No patch of PoR's fits; the
+   time is spread over the 3D path. The fades that went to the CPU, the worst drops of that run, are solved (docs/decomp-notes.md).
 4. **Structures of SDK 4.1 against 4.2.** WMStatus (0x7D0 bytes) was checked; OSThread, alarms and FS archives work in every run so far but were
    not all compared field by field. DoS's bugs came mostly from here.
 5. **The online code** (DWC, WiFi, CPS/SSL, WM in overlay 39) has not been entered at all. A request without an answer waits for good.
@@ -61,4 +60,4 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 
 ## Not tested
 On the PC: the wireless and WFC menus, the shop, the bonus modes from the menu, the three area 19 rooms that need them, touch in Albus's mode, French.
-On the MiSTer: everything.
+On the MiSTer: the fades on the GPU; saving, CRT and a long session.
