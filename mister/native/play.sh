@@ -27,7 +27,8 @@ echo $$ > "$LOCK/pid"
 LOGS="$HERE/logs"
 mkdir -p "$LOGS" "$HERE/config" "$HERE/state"
 RUN="ooe-$(date +%Y%m%d-%H%M%S)"
-# Written in memory (the SD card is slow) and copied to logs/ at the end
+# Written in memory (the SD card is slow) and copied to logs/ each minute and at the end: most sessions end with the
+# power switch, which would lose what is only in memory
 WORK="/tmp/ooe-native-$$"
 mkdir -p "$WORK"
 LOG="$WORK/$RUN.log"
@@ -40,6 +41,14 @@ CLOCK="$(date +%H:%M)"
 echo "clock $CLOCK" >> "$LOG"
 echo "version $(cat "$HERE/VERSION" 2>/dev/null)" >> "$LOG"
 
+keep() {
+  for F in "$LOG:$RUN.log" "$WORK/inputs:$RUN.inputs"; do
+    [ -f "${F%%:*}" ] && ! cmp -s "${F%%:*}" "$LOGS/${F##*:}" && cp "${F%%:*}" "$LOGS/${F##*:}"
+  done
+}
+( while sleep "${OOE_KEEP_EVERY:-60}"; do [ -d "$WORK" ] || break; keep; sync "$LOGS/$RUN".*; done ) > /dev/null 2>&1 &
+KEEPER=$!
+
 cd "$HERE"
 env LD_LIBRARY_PATH="$HERE/lib" XDG_CONFIG_HOME="$HERE/config" XDG_STATE_HOME="$HERE/state" DOS_MISTER_PINEDRA=1 \
   NITROSDK_PC_INTERPOLATE=off PND_FRAMES_AHEAD="${PND_FRAMES_AHEAD-1}" PND_CORE_AHEAD="${PND_CORE_AHEAD-1}" \
@@ -49,8 +58,8 @@ env LD_LIBRARY_PATH="$HERE/lib" XDG_CONFIG_HOME="$HERE/config" XDG_STATE_HOME="$
 STATUS=$?
 echo "exit code $STATUS" >> "$LOG"
 
-cp "$LOG" "$LOGS/$RUN.log"
-[ -f "$WORK/inputs" ] && cp "$WORK/inputs" "$LOGS/$RUN.inputs"
+kill $KEEPER 2>/dev/null
+keep
 rm -rf "$WORK" "$LOCK"
 # The last ten runs
 ls -1 "$LOGS"/ooe-*.log 2>/dev/null | sort -r | tail -n +11 | while read -r OLD; do

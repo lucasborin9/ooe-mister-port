@@ -60,4 +60,5 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 
 ## Not tested
 On the PC: the wireless and WFC menus, the shop, the bonus modes from the menu, the three area 19 rooms that need them, touch in Albus's mode, French.
-On the MiSTer: the fades on the GPU; saving, CRT and a long session.
+On the MiSTer: saving, CRT and a long session. (The fades: `measure` of 02418d5 went from 773 late frames to 11 and from 311 sound gaps to 2; the
+start and the monastery played fluidly.)
