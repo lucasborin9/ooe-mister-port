@@ -8,6 +8,10 @@
 #                                                 (~15 min), and a summary at the end; leave the controller alone
 #   ... tour quick (three places, 30 s each, twice: ~4 min), tour full (every place, ~22 min), tour soak <area>:<sector>:<room>
 #                                                 (one room for 20 min, to look for hangs)
+#   sh /media/fat/ooe-native/run_ooe.sh play     you play the tour's places and a walk through doors, a minute each (13 min). It
+#                                                 measures as the tour does and keeps your buttons in played/: from then on the
+#                                                 tour plays those places as you did (TOUR_SCRIPTED=1: its own presses again).
+#   ... play water warp ...                       only these places, in place of their earlier recordings
 #   sh /media/fat/ooe-native/run_ooe.sh replay ooe-<time> [from] [to]  plays a run of yours (here or in logs/) again from its .inputs and
 #                                                 .sav up to frame <to> (default 15000, ~5 min; 60 frames a second) and
 #                                                 notes where the time goes from frame <from> on (default 6500); same rules
@@ -125,7 +129,7 @@ if [ "$SECS" = measure ]; then
     XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" NITROSDK_PC_AUTOPRESS="$PRESSES" \
     DOS_PROFILE_FROM="${PROFILE_FROM:-2700}" PCPROF_OUT="$WORK/profile"
   [ -f "$WORK/profile" ] && cp "$WORK/profile" "$HERE/${NAME%.log}.profile"
-elif [ "$SECS" = tour ]; then
+elif [ "$SECS" = tour ] || [ "$SECS" = play ]; then
   # Places in the game by the module's test room (OOE_TEST_ROOM, port/ooe_module/ooe_boot.c), chosen by a scan of every
   # room on the PC (docs/decomp-notes.md, tools/ooe_rooms.txt). Each starts from a new game's data (every boss alive)
   # with a level 30 Shanoa who can't die, and two glyphs that draw much. A place is <name>,<script>,<area>:<sector>:
@@ -142,8 +146,18 @@ elif [ "$SECS" = tour ]; then
   # The slowest three so far. By the PC only, until the first tour on the MiSTer says which they are
   QUICK="3d,storm,6:0:15 warp,walk,8:2:4 rusalka,storm,7:1:2:256:160"
 
+  PLAYED="$HERE/played" # a place's buttons as the user pressed them, where Shanoa was each second, and the save of that run
   KIND="${2:-tour}" FRAMES=3660
+  [ "$SECS" = play ] && KIND=play
   case "$KIND" in
+    play)
+      PLACES=
+      for PLACE in doors,right,0:0:5 $TOUR; do
+        [ $# -lt 2 ] && PLACES="$PLACES $PLACE"
+        for WANT in "$@"; do [ "$WANT" = "${PLACE%%,*}" ] && PLACES="$PLACES $PLACE"; done
+      done
+      [ -n "$PLACES" ] || { echo "play [doors wide enemies 3d textures water warp maneater eligor rusalka dracula]"; exit 1; }
+      mkdir -p "$PLAYED" ;;
     quick) PLACES="$QUICK $QUICK"; FRAMES=1860 ;;
     full)  PLACES="$TOUR $FULL" ;;
     soak)  PLACES="soak,storm,${3:?which room: tour soak <area>:<sector>:<room>}"; FRAMES=72000 ;;
@@ -181,6 +195,7 @@ elif [ "$SECS" = tour ]; then
   }
   # Each place's frame times and a profile of its run from frame 300 go next to the log, numbered
   PROFILE="$HERE/lib/libpcprof.so"
+  [ "$KIND" = play ] && { echo "Take the controller. A place lasts a minute and the next one comes by itself: walk, fight, jump, go through doors"; sleep 5; }
   I=0
   : > "$WORK/summary"
   for PLACE in $PLACES; do
@@ -196,11 +211,31 @@ elif [ "$SECS" = tour ]; then
     esac
     I=$((I + 1))
     cp "$SAVE" "$WORK/tour.sav"
-    rm -f "$WORK/profile" "$WORK/frames"
+    rm -f "$WORK/profile" "$WORK/frames" "$WORK/inputs" "$WORK/path"
+    # The buttons: the user's now, the user's from played/ (only for the same room), or the script's
+    REC="$PLAYED/$WHAT" SCRIPTED=1
+    if [ "$KIND" = play ]; then
+      SCRIPT=play SCRIPTED= BUTTONS="NITROSDK_PC_INPUT_LOG=$WORK/inputs"
+    elif [ -z "$TOUR_SCRIPTED" ] && [ "$KIND" != soak ] && [ -s "$REC.inputs" ] && [ "$(cat "$REC.room" 2>/dev/null)" = "$SPEC" ]; then
+      SCRIPT=yours SCRIPTED= BUTTONS="NITROSDK_PC_AUTOPRESS=@$REC.inputs"
+      cp "$REC.sav" "$WORK/tour.sav"
+    fi
+    [ -n "$SCRIPTED" ] && BUTTONS="NITROSDK_PC_AUTOPRESS=$(presses "$SCRIPT" $FRAMES)"
     AT=$(wc -l < "$LOG")
     LINES_SHOWN=2 run "tour $I: $WHAT, room $ROOM, $SCRIPT" $((FRAMES / 50 + 30)) NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=$FRAMES \
-      XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" NITROSDK_PC_AUTOPRESS="$(presses "$SCRIPT" $FRAMES)" OOE_TEST_ROOM="$SPEC" \
+      XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" "$BUTTONS" OOE_TEST_ROOM="$SPEC" \
       DOS_FRAME_LOG="$WORK/frames" DOS_PROFILE_FROM=300 PCPROF_OUT="$WORK/profile"
+    # Where Shanoa was each second: kept with a recording, and compared when it is played again
+    tail -n +$((AT + 1)) "$LOG" | sed -n 's/^ooe-room: \([0-9]* [0-9:]*\) .* at \([-0-9,]*\) .*/\1 \2/p' > "$WORK/path"
+    ASIDE=
+    if [ "$SCRIPT" = play ] && [ -s "$WORK/inputs" ] && [ "$(wc -l < "$WORK/path")" -ge 55 ]; then
+      cp "$WORK/inputs" "$REC.inputs"; cp "$WORK/path" "$REC.path"; cp "$SAVE" "$REC.sav"; echo "$SPEC" > "$REC.room"
+      cat "$HERE/VERSION" > "$REC.version" 2>/dev/null
+    elif [ "$SCRIPT" = play ]; then
+      ASIDE="NOT-KEPT (no buttons, or cut short)"
+    elif [ "$SCRIPT" = yours ]; then
+      ASIDE=$(awk 'NR == FNR { a[NR] = $0; next } !at && $0 != a[FNR] { at = FNR } END { print at ? "off your path from second " at : "on your path" }' "$REC.path" "$WORK/path")
+    fi
     # Frames 300 on: the average, the lowest 5 seconds, the game thread's median and 99 %, the late frames by cause
     # (as tools/frame_times.py), the sound's gaps after the first 5 s, and what stopped the place or makes it not count
     if [ -s "$WORK/frames" ]; then
@@ -212,7 +247,7 @@ elif [ "$SECS" = tour ]; then
       GAPS=$(tail -n +$((AT + 1)) "$LOG" | awk '/sound gaps/ { sub(/.*sound gaps /, ""); v = $1 + 0; if (!n++) a = v; b = v } END { print b - a }')
       BAD=$(tail -n +$((AT + 1)) "$LOG" | awk '/no new frame/ { print "HUNG" } /Crashed/ { print "CRASHED" } /nimplemented/ { print "UNIMPLEMENTED" }
         /^exit code/ && $3 != 0 { print "exit " $3 } /^ooe-room/ && $5 != 8 { print "NOT-IN-GAME" }' | sort -u | tr '\n' ' ')
-      printf '%-10s %-9s %-5s fps %s, game ms %s, gaps %s %s\n' "$WHAT" "$(echo "$ROOM" | cut -d: -f1-3)" "$SCRIPT" "$TIMES" "$CPU" "$GAPS" "$BAD" >> "$WORK/summary"
+      printf '%-10s %-9s %-5s fps %s, game ms %s, gaps %s %s%s\n' "$WHAT" "$(echo "$ROOM" | cut -d: -f1-3)" "$SCRIPT" "$TIMES" "$CPU" "$GAPS" "$BAD" "$ASIDE" >> "$WORK/summary"
     else
       printf '%-10s %-9s %-5s NO FRAMES\n' "$WHAT" "$ROOM" "$SCRIPT" >> "$WORK/summary"
     fi
@@ -221,6 +256,7 @@ elif [ "$SECS" = tour ]; then
   done
   { echo "== tour: fps average and lowest 5 s, late frames by cause (game/drawing/screen), game thread's median and 99 %, sound gaps"
     cat "$WORK/summary"; } | tee -a "$LOG"
+  [ "$KIND" = play ] && echo "Your buttons are in $PLAYED: the next tour plays them"
 elif [ "$SECS" = replay ]; then
   RUN="$HERE/$(basename "${2:-none}")"
   RUN="${RUN%.inputs}"
