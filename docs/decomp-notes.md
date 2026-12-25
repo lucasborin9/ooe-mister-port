@@ -123,7 +123,8 @@ Found by reading the code. In play only the title and name entry were tried.
   60 fps. PC only, on Pinedra's emulated driver.
 - **Bosses** that fight in the test room: Blackmore, Wallman, Death, Eligor, Rusalka, Giant Skeleton, Jiang Shi, Goliath, Albus,
   Gravedorcus, Maneater and Arthroverta set the boss flag; of these Eligor, Rusalka, Death and Maneater were watched. Dracula and
-  Brachyura come only in Boss Rush mode (character 16). Barlowe doesn't start.
+  Brachyura come only in Boss Rush mode (character 16). Barlowe is in 2:0:6 and
+  needs event flag 26: `OOE_TEST_ROOM=2:0:6:60:150:0:0:43:28::1:2:25:26`.
 - **Doors:** from 0:0:5, holding right goes through nine squares of the map in 25 s.
 - **Gate:** with several runs at once the host's 5 ms limit stopped code that only computed, and the sound differed between
   runs. The checks use NITROSDK_PC_SPIN_GIVE_UP=500.
@@ -150,3 +151,16 @@ Found by reading the code. In play only the title and name entry were tried.
   0 of 60, and real stops are still caught. PoR's and DoS's `nsp_mister.c` have the same code.
 - **Tested on a mock SD card in the container** (the package's own scripts, the ARM programs under qemu, Pinedra's driver
   emulated): the setup finds, checks and copies the ROM and can run twice, `play.sh`, `measure`, `tour quick`.
+
+## Online menus, bonus modes, shop, French (PC, `tools/check/menu_run.sh`)
+Twenty recorded button runs (`tools/check/menus/`, listed in `menus.txt`, made with `drive.py`) go through all of them. On the PC
+every entry opens and comes back, and the modes play. The network is `port/nsp_mister/net_stub.c`, always offline.
+- **Two faults in the Wi-Fi setup utility** (overlay 21), both in the layer's `wm_nitro.c`, which came from PoR and DoS:
+  after "no access point" the utility ends the wireless and loops until WM_GetAllowedChannel gives 0x8000 (0x0227B144), the SDK's
+  answer when WM is not started; the layer always gave the channels, so it waited for good on a white screen. And a search's answer
+  still came after WM_End, into a callback whose memory was freed: a crash. The layer now knows whether WM is started, and
+  WM_End drops the answers still pending.
+- **The game's own ways, not faults:** a Wi-Fi race or shop that finds no access point (error 50099) starts the game again from its
+  logos; AOSS searches until B, which can take up to 8 s to act; wireless searches last until B.
+- **Drawn on the CPU:** only the Wi-Fi setup utility, "fade of some layers" (BLDCNT brightens some layers to white, not the
+  backdrop): 8 to 20 frames at each change of page, and all the time that the "searching" or "testing" window is open.

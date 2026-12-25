@@ -5,7 +5,8 @@ measuring. It found the one slow room in 700, showed which fixes worked, and cau
 mistakes fixed and its criteria widened. Addresses are in `ooe-facts.md`.
 
 ## 1. The test room itself (module, off unless `OOE_TEST_ROOM` is set)
-`OOE_TEST_ROOM=area:sector:room[:x:y[:file-1]]` boots straight into the room. A test room must be **honest**: it has to
+`OOE_TEST_ROOM=area:sector:room[:x:y[:file-1]]` boots straight into the room (all its fields, event flags among them, are
+above `TEST_STATE` in `ooe_boot.c`). A test room must be **honest**: it has to
 do the work real play does. So the module also:
 - **starts from an empty save file.** In a finished save every boss is dead and its room is empty (PoR lost a whole
   tour to this). It also clears the boss death flags;

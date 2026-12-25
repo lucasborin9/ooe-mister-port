@@ -1,0 +1,21 @@
+# name | save (menu_run.sh explains; - = none) | last frame | module setting | what the run does and what its last picture shows
+wfc-setup-search  | new   | 3300 | - | Wi-Fi setup: search for an access point, none found, retry, back to the title (file menu)
+wfc-setup-manual  | new   | 2880 | - | Wi-Fi setup: manual setup, "test connection" refused, back to the Wi-Fi menu
+wfc-setup-aoss    | new   | 3520 | - | Wi-Fi setup: AOSS, cancelled (the library ends its search of 8 s first), back in step 2
+wfc-setup-usb     | new   | 4600 | - | Wi-Fi setup: USB connector not found, back out, the manual settings' list
+wfc-options       | new   | 2820 | - | Wi-Fi setup: options, system information
+wfc-race          | new   | 5060 | - | Wi-Fi race: no access point, error 50099, the game starts again (its logos)
+wfc-friend        | shop  | 3040 | - | a friend code that is wrong is refused
+wfc-shop-merchant | shop  | 3580 | - | Wi-Fi shop, merchant: error 50099, the logos
+wfc-shop-customer | shop  | 4420 | - | Wi-Fi shop, customer: the same
+wireless-race     | new   | 4960 | - | wireless race: recruit, cancel, join, cancel, back to the title
+wireless-shop     | shop  | 4700 | - | wireless shop: merchant, quit, customer, cancel
+albus             | new   | 4740 | OOE_UNLOCK=1 | Albus's mode: start, two touch warps, his attacks
+boss-rush         | new   | 3780 | OOE_UNLOCK=1 | Boss Rush: the hall, the portal, Arthroverta
+practice          | new   | 3640 | OOE_UNLOCK=1 | practice mode, course 1
+hard              | new   | 3440 | OOE_UNLOCK=1 | hard mode, level 255: into the first room
+sound             | new   | 2820 | OOE_UNLOCK=1 | sound mode: a song, a voice, its options
+shop              | wygol | 7280 | OOE_TEST_ROOM=1:1:0:640:320:0:0:43:28::42:7:8 | Jacob's shop: buy, sell, item display, then save at the statue
+load              | wygol | 3580 | - | loads that kind of save from the title, the pause menu
+french            | -     | 7680 | - | the game in French: title, name, the scrolling text, the first talk
+barlowe           | new   | 1160 | OOE_TEST_ROOM=2:0:6:60:150:0:0:43:28::1:2:25:26 | Barlowe's fight

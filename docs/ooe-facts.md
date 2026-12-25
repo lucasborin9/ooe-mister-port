@@ -18,7 +18,8 @@ been checked against the ROM or a running game here yet.
 | Level | 0x021002B0 |
 | HP, max HP, MP, max MP, hearts, max hearts (halfwords) | 0x021002B4–0x021002BF |
 | Glyphs: Y arm, X arm, back, union | 0x021002C0, C2, C4, C6 |
-| Event flags | 0x02100388, 0x0210038C, 0x02100390 |
+| Event flags | 0x02100388, 0x0210038C, 0x02100390 (32 each). 26 starts the fight with Barlowe (2:0:6), 42 is Jacob rescued: the shop is open |
+| Gold | 0x02100310 |
 | Boss death flags | 0x021003E4 |
 | Player's place: X, Y | 0x021006C0, 0x021006C4 |
 | Player's place: area, sector, room | 0x021006CC, 0x021006CD, 0x021006CE |
