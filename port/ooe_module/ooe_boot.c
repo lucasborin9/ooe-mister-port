@@ -22,7 +22,7 @@
 #define GAME_MAIN 0x02000c78u     // the game's NitroMain
 
 #define JUMP_PAGE 0x01ff0000u
-#define JUMP_PAGE_SIZE 0x1fb0u // then the host's command call (HOST_COMMAND), the unlock setting (SETTING_UNLOCK), the host's port writer (HOST_PORT_WRITE) and the test room setting (SETTING_TEST_ROOM); the page from 0x2000 is the host's (port/nsp_mister/gx_ports.c)
+#define JUMP_PAGE_SIZE 0x1fa0u // then the setting and the host calls of ooe_speed.c (from 0x1fa8), the host's command call (HOST_COMMAND), the unlock setting (SETTING_UNLOCK), the host's port writer (HOST_PORT_WRITE) and the test room setting (SETTING_TEST_ROOM); the page from 0x2000 is the host's (port/nsp_mister/gx_ports.c)
 #define JUMP_SLOT 8u
 static unsigned int sNextSlot = JUMP_PAGE; // the jump page's first free slot, after the patches'
 
@@ -555,6 +555,7 @@ void NitroMain(void) {
     ooe_redirect_gx_ports(Read32(0x28), Read32(0x28) + Read32(0x2c));
     RedirectBases();
     Patch();
+    ooe_patch_speed();
     ReadTestRoom();
     ooe_clear_code_cache(0x01ff8000u, 0x02000000u);
     ooe_clear_code_cache(0x02000000u, 0x02400000u);

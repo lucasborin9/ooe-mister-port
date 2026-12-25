@@ -32,4 +32,7 @@ void ooe_redirect_gx_ports(unsigned int start, unsigned int end);
 // Whether this is exactly where one of the ROM's overlays goes, logged when it is (ooe_boot.c)
 int ooe_is_overlay(unsigned int start, unsigned int size);
 
+// The game functions that run as C for speed (ooe_speed.c), patched once its code is in memory
+void ooe_patch_speed(void);
+
 #endif
