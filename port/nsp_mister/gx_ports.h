@@ -12,4 +12,7 @@
 // From the host's SIGSEGV handler: whether the fault was the game reaching a port, now taken care of
 bool dos_gx_ports_fault(uintptr_t address, void *context);
 
+// Which of the short ways are on (DOS_GX_FAST, gx_ports.c)
+int dos_gx_fast(void);
+
 #endif
