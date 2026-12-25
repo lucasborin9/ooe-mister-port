@@ -26,5 +26,5 @@ host_run() {
 }
 # On the fixed clock the host stops game code that has run 5 ms without calling it, in case it waits: on a busy PC that hits
 # code that only computes, and the runs differ (in the sound). Checks give it a second (500 signals)
-SOFT="NITROSDK_PC_SPIN_GIVE_UP=500 LD_LIBRARY_PATH=/src/armhf-prefix/lib NITROSDK_PC_HEADLESS=1 NITROSDK_PC_UNPACED=1 NITROSDK_PC_FIXED_TIME=12:00"
+SOFT="NITROSDK_PC_SPIN_GIVE_UP=500 DOS_GX_UNSET_ZERO=1 LD_LIBRARY_PATH=/src/armhf-prefix/lib NITROSDK_PC_HEADLESS=1 NITROSDK_PC_UNPACED=1 NITROSDK_PC_FIXED_TIME=12:00"
 GPU="LD_LIBRARY_PATH=/src/pnd-emu:/src/armhf-prefix/lib PND_EMULATE=1 DOS_MISTER_PINEDRA=1 DOS_SCREENS=stacked PND_SPLASH=0 DOS_VSYNC=0"

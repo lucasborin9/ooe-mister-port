@@ -363,7 +363,7 @@ index 9b08912..4bce0b9 100644
          if (!Enabled(channel)) {
              continue;
 diff --git a/host/fiber.c b/host/fiber.c
-index 18084a3..b94464c 100644
+index 18084a3..3d8f83e 100644
 --- a/host/fiber.c
 +++ b/host/fiber.c
 @@ -23,6 +23,10 @@ typedef struct Fiber {
@@ -377,7 +377,30 @@ index 18084a3..b94464c 100644
      void *stack;
      void (*entry)(void *arg);
      void *arg;
-@@ -77,6 +81,51 @@ static void Start(int fiber) {
+@@ -30,6 +34,8 @@ typedef struct Fiber {
+ 
+ static Fiber sFibers[FIBER_COUNT];
+ static unsigned int sCurrent;
++// ooe-mister: how many are zombies, so that a switch (~520 a frame in OoE) looks through the fibers only when there are any
++static unsigned int sZombies;
+ // Every stack, reserved at once as the program starts: the first fiber's, then one for each other fiber, always the
+ // same for the same fiber. A stack is cleared when its fiber is freed. Where the stacks lie and what is on them then
+ // never depends on the program's arguments and environment, nor on what the host allocated before, so that the game,
+@@ -61,9 +67,13 @@ static void Free(Fiber *fiber) {
+ }
+ 
+ static void FreeZombies(void) {
++    if (sZombies == 0) {
++        return;
++    }
+     for (unsigned int i = 0; i < FIBER_COUNT; i++) {
+         if (sFibers[i].zombie && i + 1 != sCurrent) {
+             Free(&sFibers[i]);
++            sZombies--;
+         }
+     }
+ }
+@@ -77,6 +87,51 @@ static void Start(int fiber) {
      abort();
  }
  
@@ -429,7 +452,7 @@ index 18084a3..b94464c 100644
  static int (*sMain)(int argc, char **argv);
  static int sArgc;
  static char **sArgv;
-@@ -121,6 +170,13 @@ unsigned int pc_fiber_create(void (*entry)(void *arg), void *arg) {
+@@ -121,6 +176,13 @@ unsigned int pc_fiber_create(void (*entry)(void *arg), void *arg) {
              continue;
          }
          fiber->stack = Stack(i);
@@ -443,7 +466,15 @@ index 18084a3..b94464c 100644
          if (getcontext(&fiber->context) != 0) {
              fiber->stack = NULL;
              return 0;
-@@ -158,7 +214,11 @@ void pc_fiber_switch(unsigned int fiber) {
+@@ -145,6 +207,7 @@ void pc_fiber_destroy(unsigned int fiber) {
+         return;
+     }
+     if (fiber == sCurrent) {
++        sZombies += !target->zombie;
+         target->zombie = true;
+     } else {
+         Free(target);
+@@ -158,7 +221,11 @@ void pc_fiber_switch(unsigned int fiber) {
      Fiber *from = Get(sCurrent);
      Fiber *to = Get(fiber);
      sCurrent = fiber;
@@ -455,7 +486,15 @@ index 18084a3..b94464c 100644
      FreeZombies();
  }
  
-@@ -193,3 +253,13 @@ bool pc_fiber_stack(uintptr_t address, uintptr_t *low, uintptr_t *high) {
+@@ -169,6 +236,7 @@ void pc_fiber_reset(void) {
+         }
+     }
+     sFibers[0].zombie = false;
++    sZombies = 0;
+     sCurrent = 1;
+ }
+ 
+@@ -193,3 +261,13 @@ bool pc_fiber_stack(uintptr_t address, uintptr_t *low, uintptr_t *high) {
  unsigned int pc_fiber_current(void) {
      return sCurrent;
  }
@@ -500,16 +539,18 @@ index bff9b57..cd67e5b 100644
              DrawLine(&drawn, y, row, out);
          } else {
 diff --git a/host/gpu3d.c b/host/gpu3d.c
-index a4eb51e..a3fb9ad 100644
+index a4eb51e..2f05f6b 100644
 --- a/host/gpu3d.c
 +++ b/host/gpu3d.c
-@@ -1,4 +1,5 @@
+@@ -1,12 +1,18 @@
  #include "gpu3d.h"
 +#include "lcd.h"
  
  #include "compose.h"
++#include "dma.h"
  #include "gpu3d_internal.h"
-@@ -7,6 +8,10 @@
+ #include "layout.h"
+ #include "video.h"
  
  #include <SDL3/SDL.h>
  #include <math.h>
@@ -520,7 +561,7 @@ index a4eb51e..a3fb9ad 100644
  
  #define FIFO_FIRST 0x04000400
  #define PORTS_FIRST 0x04000440
-@@ -32,6 +37,10 @@ typedef struct Matrix {
+@@ -32,20 +38,40 @@ typedef struct Matrix {
  
  typedef Gpu3dClipVertex ClipVertex;
  
@@ -529,34 +570,66 @@ index a4eb51e..a3fb9ad 100644
 +static void StartGeometryThread(void);
 +
  // The number of parameters of each command, and -1 for the numbers that are no command
- static int8_t sParamCounts[256];
+-static int8_t sParamCounts[256];
++// ooe-mister: this and what else each word of the intake reads are kept together, within one base's reach
++static struct {
++    int8_t counts[256];
++    uint32_t params[32];
++    int32_t paramCount;
++    bool slotPending;
++    bool threaded;
++    uint8_t command;
++} sIntake;
++#define sParamCounts sIntake.counts
  
-@@ -45,6 +54,12 @@ static int sPackedCount;
+ // The command intake: the slot of the last access, the commands of the FIFO's last packed word still waiting for
+ // their parameters, and the parameters gathered
+ static uint32_t sSlot;
+ static uintptr_t sSlotAddr;
+-static bool sSlotPending;
++#define sSlotPending sIntake.slotPending
+ static uint8_t sPacked[4];
+ static int sPackedCount;
  static int sPackedIndex;
- static uint8_t sCommand;
- static uint32_t sParams[32];
+-static uint8_t sCommand;
+-static uint32_t sParams[32];
+-static int sParamCount;
++#define sCommand sIntake.command
++#define sParams sIntake.params
 +// por-mister: the parameters as the intake gathers them, apart from those of the command being carried out (sParams):
 +// with the geometry thread the two are on different threads
 +static uint32_t sIn[32];
 +// por-mister: where a command's parameters are gathered: straight into sParams while the commands are carried out at
 +// once, which saves a copy for each of the 12,000 commands of a heavy frame; sIn for the geometry thread's ring
 +static uint32_t *sInto = sParams;
- static int sParamCount;
++#define sThreaded sIntake.threaded
++#define sParamCount sIntake.paramCount
  
  // The geometry engine's state
-@@ -60,6 +75,11 @@ static int32_t sVertex[3];
+ static int sMatrixMode;
+@@ -58,8 +84,20 @@ static bool sClipDirty = true;
+ static uint32_t sClipGeneration;
+ static int32_t sVertex[3];
  static int32_t sTexS, sTexT;
- static int32_t sOutS, sOutT;
+-static int32_t sOutS, sOutT;
++static int32_t sOut[2];
++#define sOutS sOut[0]
++#define sOutT sOut[1]
  static float sR = 31, sG = 31, sB = 31;
 +// por-mister: a NORMAL's lighting is worked out when a vertex needs it (Vertex) or before any command but those that
 +// leave its inputs alone. A COLOR in between replaces it, as on the DS, so it is never worked out: PoR's sprite quads
 +// send NORMAL then COLOR for every vertex
 +static bool sLightPending;
 +static uint32_t sPendingNormal;
++// ooe-mister: the lights on when the NORMAL came (sPolygonAttr's low bits), so that BEGIN_VTXS needn't have it worked out
++static uint32_t sPendingLights;
++// ooe-mister: the COLOR that sR, sG and sB hold, or NO_COLOR when they came from elsewhere
++#define NO_COLOR 0xffffffffu
++static uint32_t sColorHeld = NO_COLOR;
  static uint32_t sPolygonAttr, sPolygonAttrNext;
  static uint32_t sTexImage, sPaletteBase;
  static uint32_t sDiffuse, sAmbient, sSpecular, sEmission;
-@@ -76,7 +96,10 @@ static bool sBoxTestInside;
+@@ -76,7 +114,10 @@ static bool sBoxTestInside;
  static int sVertexRamCount;
  
  // The polygons gathered since the last swap, and the ones the rendering engine has
@@ -568,7 +641,7 @@ index a4eb51e..a3fb9ad 100644
  static Gpu3dPolygonList *sGathering = &sLists[0];
  Gpu3dPolygonList *pc_gpu3d_rendered = &sLists[1];
  static bool sSwapPending;
-@@ -95,6 +118,31 @@ static void Identity(Matrix *m) {
+@@ -95,6 +136,31 @@ static void Identity(Matrix *m) {
  static Matrix Multiply(const Matrix *a, const Matrix *b) {
      Matrix out;
      for (int i = 0; i < 4; i++) {
@@ -600,15 +673,25 @@ index a4eb51e..a3fb9ad 100644
          for (int j = 0; j < 4; j++) {
              int64_t sum = 0;
              for (int k = 0; k < 4; k++) {
-@@ -148,6 +196,7 @@ static void ResetEngine(void) {
+@@ -106,6 +172,8 @@ static Matrix Multiply(const Matrix *a, const Matrix *b) {
+     return out;
+ }
+ 
++static void InitHandlers(void);
++
+ static void InitParamCounts(void) {
+     static const struct {
+         uint8_t command;
+@@ -148,6 +216,8 @@ static void ResetEngine(void) {
      SDL_zeroa(sVertex);
      sTexS = sTexT = sOutS = sOutT = 0;
      sR = sG = sB = 31;
++    sColorHeld = NO_COLOR;
 +    sLightPending = false;
      sPolygonAttr = sPolygonAttrNext = 0;
      sTexImage = sPaletteBase = 0;
      sDiffuse = sAmbient = sSpecular = sEmission = 0;
-@@ -163,17 +212,32 @@ static void ResetEngine(void) {
+@@ -163,17 +233,33 @@ static void ResetEngine(void) {
      sViewY2 = 191;
      sBoxTestInside = false;
      sVertexRamCount = 0;
@@ -625,6 +708,7 @@ index a4eb51e..a3fb9ad 100644
 +
  void pc_gpu3d_init(void) {
      InitParamCounts();
++    InitHandlers();
      ResetEngine();
 +    StartGeometryThread();
      pc_gpu3d_interp_init();
@@ -643,7 +727,7 @@ index a4eb51e..a3fb9ad 100644
      if (sRenderer == NULL) {
          pc_video_gpu_failed();
          sRenderer = pc_gpu3d_software_init();
-@@ -181,6 +245,7 @@ void pc_gpu3d_init(void) {
+@@ -181,6 +267,7 @@ void pc_gpu3d_init(void) {
  }
  
  void pc_gpu3d_finish(void) {
@@ -651,7 +735,7 @@ index a4eb51e..a3fb9ad 100644
      if (*REG_DISPCAPCNT & DISPCAPCNT_ENABLE) {
          const Gpu3dPolygonList *unmixed = pc_gpu3d_interp_unmixed();
          if (unmixed != NULL) {
-@@ -191,6 +256,7 @@ void pc_gpu3d_finish(void) {
+@@ -191,6 +278,7 @@ void pc_gpu3d_finish(void) {
  }
  
  void pc_gpu3d_reset(void) {
@@ -659,12 +743,38 @@ index a4eb51e..a3fb9ad 100644
      sRenderer->finish();
      ResetEngine();
      pc_gpu3d_interp_reset();
-@@ -339,7 +405,20 @@ static void Normal(uint32_t value) {
+@@ -289,7 +377,7 @@ static void Light(uint32_t normal) {
+     Color(sEmission, &er, &eg, &eb);
+     float r = er, g = eg, b = eb;
+     for (int i = 0; i < 4; i++) {
+-        if (!(sPolygonAttr & (1u << i))) {
++        if (!(sPendingLights & (1u << i))) {
+             continue;
+         }
+         const float *l = sLightVector[i];
+@@ -313,6 +401,15 @@ static void Light(uint32_t normal) {
+     sR = r > 31 ? 31 : r;
+     sG = g > 31 ? 31 : g;
+     sB = b > 31 ? 31 : b;
++    sColorHeld = NO_COLOR;
++}
++
++static inline void VertexColor(uint32_t color) {
++    color &= 0x7fff;
++    if (color != sColorHeld) {
++        sColorHeld = color;
++        Color(color, &sR, &sG, &sB);
++    }
+ }
+ 
+ static int TexGenMode(void) {
+@@ -339,7 +436,21 @@ static void Normal(uint32_t value) {
          sOutS = (int32_t)((nx * m[0][0] + ny * m[1][0] + nz * m[2][0]) >> 21) + sTexS;
          sOutT = (int32_t)((nx * m[0][1] + ny * m[1][1] + nz * m[2][1]) >> 21) + sTexT;
      }
 -    Light(value);
 +    sPendingNormal = value;
++    sPendingLights = sPolygonAttr;
 +    sLightPending = true;
 +}
 +
@@ -681,7 +791,7 @@ index a4eb51e..a3fb9ad 100644
  }
  
  // Clipping against one plane: inside where the coordinate's sign times it is at most w
-@@ -351,7 +430,7 @@ static int ClipPlane(ClipVertex *in, int count, ClipVertex *out, int axis, int s
+@@ -351,7 +462,7 @@ static int ClipPlane(ClipVertex *in, int count, ClipVertex *out, int axis, int s
      int written = 0;
      for (int i = 0; i < count; i++) {
          ClipVertex *a = &in[i];
@@ -690,7 +800,112 @@ index a4eb51e..a3fb9ad 100644
          int64_t ca = axis == 0 ? a->x : axis == 1 ? a->y : a->z;
          int64_t cb = axis == 0 ? b->x : axis == 1 ? b->y : b->z;
          int64_t da = a->w * wScale - sign * ca * cScale;
-@@ -395,20 +474,41 @@ void pc_gpu3d_emit(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonS
+@@ -388,6 +499,104 @@ static bool IsTranslucent(uint32_t attr, uint32_t texImage) {
+     return (alpha > 0 && alpha < 31) || format == 1 || format == 6;
+ }
+ 
++// ooe-mister: the shorter ways through the intake and the engine, all giving what the longer ones give. DOS_GX_FAST
++// (port/nsp_mister/gx_ports.c) turns them off, to compare
++static bool sEmitInside = true;
++#if defined(DOS_MISTER)
++int dos_gx_fast(void);
++#endif
++
++#if defined(__ARM_NEON)
++// ooe-mister: a polygon inside every plane, or beyond one, whose coordinates fit in 32 bits: what pc_gpu3d_emit does
++// with it, to the bit (NEON rounds as VFP does, and nothing here is small enough to be flushed to zero), with all the
++// vertices' coordinates looked at together. False for any other, which is then left to pc_gpu3d_emit
++static inline bool EmitInside(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonState *state,
++                              const ClipVertex *vertices, int count) {
++    int32x4_t c[4];
++    uint32x4_t any = vdupq_n_u32(0), above = vdupq_n_u32(~0u), below = above, odd = any, scaled = any;
++    const int32x4_t most = vdupq_n_s32(INT32_MAX), one = vdupq_n_s32(ONE);
++
++    if (list->wide) {
++        return false;
++    }
++    for (int i = 0; i < count; i++) {
++        c[i] = vcombine_s32(vqmovn_s64(vld1q_s64(&vertices[i].x)), vqmovn_s64(vld1q_s64(&vertices[i].z)));
++        const int32x4_t w = vdupq_lane_s32(vget_high_s32(c[i]), 1);
++        const uint32x4_t over = vcgtq_s32(c[i], w), under = vcltq_s32(c[i], vnegq_s32(w));
++        any = vorrq_u32(any, vorrq_u32(over, under));
++        above = vandq_u32(above, over);
++        below = vandq_u32(below, under);
++        // Beyond 32 bits, the narrowing gives the largest number of either sign; w of 0 is taken for 1
++        odd = vorrq_u32(odd, vorrq_u32(vceqq_s32(vqabsq_s32(c[i]), most), vceqq_s32(w, vdupq_n_s32(0))));
++        scaled = vorrq_u32(scaled, vmvnq_u32(vceqq_s32(w, one)));
++    }
++    // Brought over at once, a byte for each lane: the planes crossed, whether any w isn't 1 in the place of w's own lane,
++    // which says nothing about the planes, and what is odd
++    const uint32x4_t planes = {~0u, ~0u, ~0u, 0};
++    const uint8x8_t marks = vmovn_u16(vcombine_u16(vmovn_u32(vbslq_u32(planes, any, scaled)), vmovn_u32(odd)));
++    const uint64_t found = vget_lane_u64(vreinterpret_u64_u8(marks), 0);
++    if ((uint32_t)(found >> 32) != 0) {
++        return false;
++    }
++    if (((uint32_t)found & 0xffffffu) != 0) {
++        // Beyond one plane with every vertex, the far one too, nothing is left of it
++        const uint32x4_t beyond = vandq_u32(vorrq_u32(above, below), planes);
++        return vget_lane_u64(vreinterpret_u64_u16(vmovn_u32(beyond)), 0) != 0;
++    }
++    const bool perspective = (uint32_t)found != 0;
++    if (list->count >= GPU3D_DS_POLYGONS || *vertexCount + count > GPU3D_DS_VERTICES) {
++        return true;
++    }
++
++    const int viewX1 = state->viewport[0], viewY1 = state->viewport[1];
++    const float width = (float)(state->viewport[2] - viewX1 + 1), height = (float)(state->viewport[3] - viewY1 + 1);
++    // As pc_gpu3d_emit's formulas go, step by step: x, y, z and w each in its lane. Halving is exact
++    const float32x4_t add1 = {1, 1, 0, 0}, times1 = {width / 2, height / 2, 0x4000, 1};
++    const float32x4_t add2 = {(float)viewX1, (float)viewY1, 0x3fff, 0}, times2 = {1, -1, 0x200, 1};
++    const float32x4_t add3 = {0, 191, 0, 0}, add4 = {0, 1, 0, 0};
++    Gpu3dPolygon *polygon = &list->polygons[list->count];
++    for (int i = 0; i < count; i++) {
++        const ClipVertex *from = &vertices[i];
++        Gpu3dVertex *v = &polygon->vertices[i];
++        float32x4_t p = vcvtq_f32_s32(c[i]);
++        if (perspective) {
++            const float w = vgetq_lane_f32(p, 3);
++            p = vsetq_lane_f32(vgetq_lane_f32(p, 0) / w, p, 0);
++            p = vsetq_lane_f32(vgetq_lane_f32(p, 1) / w, p, 1);
++            p = vsetq_lane_f32(vgetq_lane_f32(p, 2) / w, p, 2);
++            p = vsetq_lane_f32(w / ONE, p, 3);
++        } else {
++            p = vmulq_n_f32(p, 1.0f / ONE); // w is 1: dividing by 4096 is exact
++        }
++        p = vaddq_f32(vmulq_f32(vaddq_f32(p, add1), times1), add2);
++        p = vaddq_f32(vaddq_f32(vmulq_f32(p, times2), add3), add4);
++        vst1q_f32(&v->x, p);
++        vst1q_f32(&v->r, vld1q_f32(&from->r));
++        v->t = from->t;
++    }
++    // Which way it faces matters only to a polygon that shows one side
++    if ((state->attr & 0xc0) != 0xc0) {
++        float area = 0;
++        for (int i = 0; i < count; i++) {
++            const Gpu3dVertex *a = &polygon->vertices[i];
++            const Gpu3dVertex *b = &polygon->vertices[i + 1 == count ? 0 : i + 1];
++            area += a->x * b->y - b->x * a->y;
++        }
++        if (!(state->attr & (area < 0 ? 0x80 : 0x40))) {
++            return true;
++        }
++    }
++    polygon->attr = state->attr;
++    polygon->texImage = state->texImage;
++    polygon->paletteBase = state->paletteBase;
++    polygon->translucent = IsTranslucent(state->attr, state->texImage);
++    polygon->vertexCount = count;
++    list->count++;
++    *vertexCount += count;
++    return true;
++}
++#endif
++
+ void pc_gpu3d_emit(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonState *state,
+                    const Gpu3dClipVertex *vertices, int count) {
+     ClipVertex buffers[2][GPU3D_POLYGON_VERTICES + 2];
+@@ -395,20 +604,41 @@ void pc_gpu3d_emit(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonS
      int viewX1 = state->viewport[0], viewY1 = state->viewport[1];
      int viewX2 = state->viewport[2], viewY2 = state->viewport[3];
  
@@ -739,7 +954,7 @@ index a4eb51e..a3fb9ad 100644
          n = ClipPlane(buffers[current], n, buffers[current ^ 1], planes[p][0], planes[p][1], wide);
          current ^= 1;
      }
-@@ -422,13 +522,13 @@ void pc_gpu3d_emit(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonS
+@@ -422,13 +652,13 @@ void pc_gpu3d_emit(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonS
      float width = (float)(viewX2 - viewX1 + 1);
      float height = (float)(viewY2 - viewY1 + 1);
      for (int i = 0; i < n; i++) {
@@ -758,7 +973,7 @@ index a4eb51e..a3fb9ad 100644
          v->w = w / ONE;
          v->r = c->r;
          v->g = c->g;
-@@ -440,7 +540,7 @@ void pc_gpu3d_emit(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonS
+@@ -440,7 +670,7 @@ void pc_gpu3d_emit(Gpu3dPolygonList *list, int *vertexCount, const Gpu3dPolygonS
      float area = 0;
      for (int i = 0; i < n; i++) {
          Gpu3dVertex *a = &polygon->vertices[i];
@@ -767,7 +982,16 @@ index a4eb51e..a3fb9ad 100644
          area += a->x * b->y - b->x * a->y;
      }
      bool front = area < 0;
-@@ -471,6 +571,10 @@ static void EmitPolygon(ClipVertex *vertices, int count) {
+@@ -467,29 +697,59 @@ static void EmitPolygon(ClipVertex *vertices, int count) {
+     if (pc_gpu3d_interp_recording()) {
+         pc_gpu3d_interp_polygon(&state, vertices, count);
+     }
++#if defined(__ARM_NEON)
++    if (sEmitInside && EmitInside(sGathering, &sVertexRamCount, &state, vertices, count)) {
++        return;
++    }
++#endif
+     pc_gpu3d_emit(sGathering, &sVertexRamCount, &state, vertices, count);
  }
  
  static void Vertex(void) {
@@ -776,12 +1000,24 @@ index a4eb51e..a3fb9ad 100644
 +        Light(sPendingNormal);
 +    }
      const Matrix *clip = Clip();
-     int64_t x = sVertex[0], y = sVertex[1], z = sVertex[2];
-     ClipVertex v;
-@@ -480,10 +584,25 @@ static void Vertex(void) {
+-    int64_t x = sVertex[0], y = sVertex[1], z = sVertex[2];
+-    ClipVertex v;
++    // The vertex is worked out where the primitive keeps it: none is kept outside a primitive, whose place is then free
++    ClipVertex *v = &sPrimitiveVertices[sPrimitive < 0 ? 0 : sPrimitiveCount];
+ 
+     if (TexGenMode() == 3) {
++        const int64_t x = sVertex[0], y = sVertex[1], z = sVertex[2];
+         const int32_t(*m)[4] = sTexture.m;
          sOutS = (int32_t)((x * m[0][0] + y * m[1][0] + z * m[2][0]) >> 24) + sTexS;
          sOutT = (int32_t)((x * m[0][1] + y * m[1][1] + z * m[2][1]) >> 24) + sTexT;
      }
+-    v.x = (x * clip->m[0][0] + y * clip->m[1][0] + z * clip->m[2][0] + ONE * (int64_t)clip->m[3][0]) >> 12;
+-    v.y = (x * clip->m[0][1] + y * clip->m[1][1] + z * clip->m[2][1] + ONE * (int64_t)clip->m[3][1]) >> 12;
+-    v.z = (x * clip->m[0][2] + y * clip->m[1][2] + z * clip->m[2][2] + ONE * (int64_t)clip->m[3][2]) >> 12;
+-    v.w = (x * clip->m[0][3] + y * clip->m[1][3] + z * clip->m[2][3] + ONE * (int64_t)clip->m[3][3]) >> 12;
+-    v.r = sR;
+-    v.g = sG;
+-    v.b = sB;
 +#if defined(__ARM_NEON)
 +    const int32x2_t xy = vld1_s32(sVertex);
 +    const int32x4_t m0 = vld1q_s32(clip->m[0]), m1 = vld1q_s32(clip->m[1]), m2 = vld1q_s32(clip->m[2]),
@@ -793,37 +1029,169 @@ index a4eb51e..a3fb9ad 100644
 +    high = vmlal_lane_s32(high, vget_high_s32(m1), xy, 1);
 +    low = vmlal_n_s32(low, vget_low_s32(m2), sVertex[2]);
 +    high = vmlal_n_s32(high, vget_high_s32(m2), sVertex[2]);
-+    vst1q_s64(&v.x, vshrq_n_s64(low, 12));
-+    vst1q_s64(&v.z, vshrq_n_s64(high, 12));
++    vst1q_s64(&v->x, vshrq_n_s64(low, 12));
++    vst1q_s64(&v->z, vshrq_n_s64(high, 12));
 +#else
-     v.x = (x * clip->m[0][0] + y * clip->m[1][0] + z * clip->m[2][0] + ONE * (int64_t)clip->m[3][0]) >> 12;
-     v.y = (x * clip->m[0][1] + y * clip->m[1][1] + z * clip->m[2][1] + ONE * (int64_t)clip->m[3][1]) >> 12;
-     v.z = (x * clip->m[0][2] + y * clip->m[1][2] + z * clip->m[2][2] + ONE * (int64_t)clip->m[3][2]) >> 12;
-     v.w = (x * clip->m[0][3] + y * clip->m[1][3] + z * clip->m[2][3] + ONE * (int64_t)clip->m[3][3]) >> 12;
++    const int64_t x = sVertex[0], y = sVertex[1], z = sVertex[2];
++    v->x = (x * clip->m[0][0] + y * clip->m[1][0] + z * clip->m[2][0] + ONE * (int64_t)clip->m[3][0]) >> 12;
++    v->y = (x * clip->m[0][1] + y * clip->m[1][1] + z * clip->m[2][1] + ONE * (int64_t)clip->m[3][1]) >> 12;
++    v->z = (x * clip->m[0][2] + y * clip->m[1][2] + z * clip->m[2][2] + ONE * (int64_t)clip->m[3][2]) >> 12;
++    v->w = (x * clip->m[0][3] + y * clip->m[1][3] + z * clip->m[2][3] + ONE * (int64_t)clip->m[3][3]) >> 12;
 +#endif
-     v.r = sR;
-     v.g = sG;
-     v.b = sB;
-@@ -564,6 +683,15 @@ static void Execute(uint8_t command) {
++    v->r = sR;
++    v->g = sG;
++    v->b = sB;
+     // Texture coordinates are 12.4
+-    v.s = sOutS / 16.0f;
+-    v.t = sOutT / 16.0f;
++#if defined(__ARM_NEON)
++    vst1_f32(&v->s, vcvt_n_f32_s32(vld1_s32(sOut), 4));
++#else
++    v->s = sOutS / 16.0f;
++    v->t = sOutT / 16.0f;
++#endif
+ 
+     if (sPrimitive < 0) {
+         return;
+@@ -497,7 +757,7 @@ static void Vertex(void) {
+     if (pc_gpu3d_interp_recording()) {
+         pc_gpu3d_interp_vertex(sVertex, sPrimitive, sPrimitiveCount == 0, sClipGeneration);
+     }
+-    sPrimitiveVertices[sPrimitiveCount++] = v;
++    sPrimitiveCount++;
+     switch (sPrimitive) {
+     case 0:
+         if (sPrimitiveCount == 3) {
+@@ -564,6 +824,15 @@ static void Execute(uint8_t command) {
      uint32_t p = sParams[0];
      Matrix n;
  
 +    if (sLightPending) {
 +        if (command == 0x20) {
 +            sLightPending = false; // COLOR: the lit color is replaced before any vertex takes it
-+        } else if (command < 0x21 || command > 0x28) {
++        } else if (command < 0x21 || (command > 0x2b && command != 0x40 && command != 0x41)) {
 +            sLightPending = false; // a command that may change what the lighting reads
 +            Light(sPendingNormal);
-+        } // NORMAL, TEXCOORD and the vertices keep it waiting
++        } // NORMAL, TEXCOORD, the vertices, what a polygon is drawn with, BEGIN_VTXS and END_VTXS keep it waiting
 +    }
 +
      switch (command) {
      case 0x10:
          sMatrixMode = p & 3;
-@@ -807,11 +935,205 @@ static void Execute(uint8_t command) {
+@@ -678,7 +947,7 @@ static void Execute(uint8_t command) {
+         Apply(&n, true);
+         break;
+     case 0x20:
+-        Color(p, &sR, &sG, &sB);
++        VertexColor(p);
+         break;
+     case 0x21:
+         Normal(p);
+@@ -734,6 +1003,7 @@ static void Execute(uint8_t command) {
+         sAmbient = (p >> 16) & 0x7fff;
+         if (p & 0x8000) {
+             Color(sDiffuse, &sR, &sG, &sB);
++            sColorHeld = NO_COLOR;
+         }
+         break;
+     case 0x31:
+@@ -807,11 +1077,297 @@ static void Execute(uint8_t command) {
      }
  }
  
++
++// ooe-mister: the commands that come by the thousand, each in a function of its own, which needn't save what Execute
++// saves for its longest. word is the command's last parameter (for most the only one). They do what Execute does
++typedef void Handler(uint32_t word, uint32_t command);
++
++static void DoOther(uint32_t word, uint32_t command) {
++    (void)word;
++    Execute((uint8_t)command);
++}
++
++static void DoColor(uint32_t word, uint32_t command) {
++    (void)command;
++    sLightPending = false;
++    VertexColor(word);
++}
++
++static void DoNormal(uint32_t word, uint32_t command) {
++    (void)command;
++    Normal(word);
++}
++
++static void DoTexCoord(uint32_t word, uint32_t command) {
++    (void)command;
++    TexCoord(word);
++}
++
++static void DoVertex16(uint32_t word, uint32_t command) {
++    (void)command;
++    sVertex[0] = (int16_t)sParams[0];
++    sVertex[1] = (int32_t)sParams[0] >> 16;
++    sVertex[2] = (int16_t)word;
++    Vertex();
++}
++
++static void DoVertexXy(uint32_t word, uint32_t command) {
++    (void)command;
++    sVertex[0] = (int16_t)word;
++    sVertex[1] = (int32_t)word >> 16;
++    Vertex();
++}
++
++static void DoPolygonAttr(uint32_t word, uint32_t command) {
++    (void)command;
++    sPolygonAttrNext = word;
++}
++
++static void DoTexImage(uint32_t word, uint32_t command) {
++    (void)command;
++    sTexImage = word;
++}
++
++static void DoPaletteBase(uint32_t word, uint32_t command) {
++    (void)command;
++    sPaletteBase = word & 0x1fff;
++}
++
++static void DoBegin(uint32_t word, uint32_t command) {
++    (void)command;
++    sPrimitive = (int)(word & 3);
++    sPrimitiveCount = 0;
++    sStripIndex = 0;
++    sPolygonAttr = sPolygonAttrNext;
++}
++
++static void DoEnd(uint32_t word, uint32_t command) {
++    (void)word;
++    (void)command;
++    sPrimitive = -1;
++}
++
++static Handler *sHandlers[256];
++
++static void InitHandlers(void) {
++    for (int i = 0; i < 256; i++) {
++        sHandlers[i] = DoOther;
++    }
++#if defined(DOS_MISTER)
++    sEmitInside = (dos_gx_fast() & 4) != 0;
++    if (!(dos_gx_fast() & 2)) {
++        return;
++    }
++#endif
++    sHandlers[0x20] = DoColor;
++    sHandlers[0x21] = DoNormal;
++    sHandlers[0x22] = DoTexCoord;
++    sHandlers[0x23] = DoVertex16;
++    sHandlers[0x25] = DoVertexXy;
++    sHandlers[0x29] = DoPolygonAttr;
++    sHandlers[0x2a] = DoTexImage;
++    sHandlers[0x2b] = DoPaletteBase;
++    sHandlers[0x40] = DoBegin;
++    sHandlers[0x41] = DoEnd;
++}
 +
 +// por-mister: the geometry engine on a thread of its own. On the DS the 3D engine works through its FIFO while the CPU
 +// goes on; here each command was carried out by the game's own thread, which in a room of 3D scenery is ~12,000
@@ -846,7 +1214,6 @@ index a4eb51e..a3fb9ad 100644
 +static uint32_t sWritten;
 +#define PUBLISH_WORDS 64u
 +static SDL_Semaphore *sWake;
-+static bool sThreaded;
 +static SDL_ThreadID sProducer;
 +
 +static void Execute(uint8_t command);
@@ -876,7 +1243,7 @@ index a4eb51e..a3fb9ad 100644
 +static inline void Submit(uint8_t command) {
 +    const int n = sParamCounts[command] > 0 ? sParamCounts[command] : 0;
 +    if (!sThreaded) {
-+        Execute(command);
++        sHandlers[command](n > 0 ? sParams[n - 1] : 0, command);
 +        return;
 +    }
 +    const uint32_t head = sWritten;
@@ -1028,7 +1395,7 @@ index a4eb51e..a3fb9ad 100644
          sParamCount = 0;
          sCommand = 0;
      }
-@@ -825,7 +1147,7 @@ static void NextPacked(void) {
+@@ -825,7 +1381,7 @@ static void NextPacked(void) {
          if (count == 0) {
              if (command != 0) {
                  sParamCount = 0;
@@ -1037,7 +1404,7 @@ index a4eb51e..a3fb9ad 100644
              }
              continue;
          }
-@@ -859,7 +1181,7 @@ static void PortWrite(uintptr_t addr, uint32_t word) {
+@@ -859,7 +1415,7 @@ static void PortWrite(uintptr_t addr, uint32_t word) {
      if (sParamCounts[command] <= 0) {
          if (sParamCounts[command] == 0) {
              sParamCount = 0;
@@ -1046,7 +1413,7 @@ index a4eb51e..a3fb9ad 100644
          }
          return;
      }
-@@ -870,6 +1192,36 @@ static void PortWrite(uintptr_t addr, uint32_t word) {
+@@ -870,6 +1426,154 @@ static void PortWrite(uintptr_t addr, uint32_t word) {
      Parameter(word);
  }
  
@@ -1080,10 +1447,128 @@ index a4eb51e..a3fb9ad 100644
 +    }
 +}
 +
++#if defined(DOS_MISTER) && defined(__arm__)
++// ooe-mister: the game's store of a word to a command port by its alias (port/nsp_mister/gx_ports.c), the most frequent
++// call of all: some 20,000 a frame in a room of 3D scenery. What is out of the ordinary goes the long way there: a DMA
++// transfer that may have to run first, a slot given and not taken, the geometry thread, another register
++#define ALIAS 0x07000000u // DOS_GX_ALIAS
++extern bool pc_dma_any;
++void dos_gx_store_slow(uint32_t address, uint32_t word);
++
++// ooe-mister: a textured rectangle as the game's functions give it to the ports, in one call (gx_ports.c): BEGIN_VTXS for
++// quads, then for each corner TEXCOORD, NORMAL if there is one, COLOR and VTX_16, then END_VTXS. The corners go
++// (0, 0), (0, 1), (1, 1), (1, 0) by their places in x and y, and in s and t
++void pc_gpu3d_quad(const int16_t x[2], const int16_t y[2], int16_t z, const int16_t s[2], const int16_t t[2],
++                   const uint16_t colors[4], const uint32_t *normal) {
++    static const uint8_t cornerX[4] = {0, 0, 1, 1}, cornerY[4] = {0, 1, 1, 0};
++    pc_dma_run_pending();
++    pc_gpu3d_flush();
++    const int texGen = TexGenMode();
++    if (sThreaded || pc_gpu3d_interp_recording() || texGen > 1) {
++        pc_gpu3d_command(0x40, 1, 0);
++        for (int i = 0; i < 4; i++) {
++            const int cx = cornerX[i], cy = cornerY[i];
++            pc_gpu3d_command(0x22, (uint16_t)s[cx] | (uint32_t)(uint16_t)t[cy] << 16, 0);
++            if (normal != NULL) {
++                pc_gpu3d_command(0x21, *normal, 0);
++            }
++            pc_gpu3d_command(0x20, colors[i], 0);
++            pc_gpu3d_command(0x23, (uint16_t)x[cx] | (uint32_t)(uint16_t)y[cy] << 16, (uint16_t)z);
++        }
++        pc_gpu3d_command(0x41, 0, 0);
++        return;
++    }
++    sCommand = 0;
++    sParamCount = 0;
++    sPolygonAttr = sPolygonAttrNext;
++    sLightPending = false; // each vertex has a COLOR of its own
++
++    // Both matrices' sums, taken apart into what each coordinate adds
++    int64_t outS[2][2], outT[2][2]; // by s, by t
++    for (int k = 0; k < 2; k++) {
++        if (texGen == 1) {
++            const int32_t(*m)[4] = sTexture.m;
++            outS[0][k] = (int64_t)s[k] * m[0][0];
++            outS[1][k] = (int64_t)t[k] * m[1][0] + m[2][0] + m[3][0];
++            outT[0][k] = (int64_t)s[k] * m[0][1];
++            outT[1][k] = (int64_t)t[k] * m[1][1] + m[2][1] + m[3][1];
++        } else {
++            outS[0][k] = (int64_t)s[k] << 12;
++            outS[1][k] = outT[0][k] = 0;
++            outT[1][k] = (int64_t)t[k] << 12;
++        }
++    }
++    const Matrix *clip = Clip();
++    const int32x4_t m0 = vld1q_s32(clip->m[0]), m1 = vld1q_s32(clip->m[1]), m2 = vld1q_s32(clip->m[2]),
++                    m3 = vld1q_s32(clip->m[3]);
++    const int64x2_t baseLow = vmlal_n_s32(vshll_n_s32(vget_low_s32(m3), 12), vget_low_s32(m2), z);
++    const int64x2_t baseHigh = vmlal_n_s32(vshll_n_s32(vget_high_s32(m3), 12), vget_high_s32(m2), z);
++    int64x2_t xLow[2], xHigh[2], yLow[2], yHigh[2];
++    for (int k = 0; k < 2; k++) {
++        xLow[k] = vmull_n_s32(vget_low_s32(m0), x[k]);
++        xHigh[k] = vmull_n_s32(vget_high_s32(m0), x[k]);
++        yLow[k] = vmlal_n_s32(baseLow, vget_low_s32(m1), y[k]);
++        yHigh[k] = vmlal_n_s32(baseHigh, vget_high_s32(m1), y[k]);
++    }
++    for (int i = 0; i < 4; i++) {
++        const int cx = cornerX[i], cy = cornerY[i];
++        ClipVertex *v = &sPrimitiveVertices[i];
++        vst1q_s64(&v->x, vshrq_n_s64(vaddq_s64(xLow[cx], yLow[cy]), 12));
++        vst1q_s64(&v->z, vshrq_n_s64(vaddq_s64(xHigh[cx], yHigh[cy]), 12));
++        VertexColor(colors[i]);
++        v->r = sR;
++        v->g = sG;
++        v->b = sB;
++        sOutS = (int32_t)((outS[0][cx] + outS[1][cy]) >> 12);
++        sOutT = (int32_t)((outT[0][cx] + outT[1][cy]) >> 12);
++        v->s = sOutS / 16.0f;
++        v->t = sOutT / 16.0f;
++    }
++    sTexS = s[1];
++    sTexT = t[0];
++    sVertex[0] = x[1];
++    sVertex[1] = y[0];
++    sVertex[2] = z;
++    sPrimitiveCount = 0;
++    sStripIndex = 0;
++    EmitPolygon(sPrimitiveVertices, 4);
++    sPrimitive = -1;
++}
++
++void pc_gpu3d_alias_store(uint32_t address, uint32_t word) {
++    const volatile uint32_t *dma = (const volatile uint32_t *)0x040000b0;
++    const uint32_t offset = address - (PORTS_FIRST + ALIAS);
++    if (offset >= PORTS_END - PORTS_FIRST || (int32_t)(dma[2] | dma[5] | dma[8] | dma[11]) < 0 || pc_dma_any ||
++        sSlotPending || sThreaded) {
++        dos_gx_store_slow(address, word);
++        return;
++    }
++    const uint32_t command = (PORTS_FIRST - FIFO_FIRST + offset) / 4;
++    const int count = sParamCounts[command];
++    if (count > 1) {
++        const int at = sCommand == command ? sParamCount : 0;
++        sParams[at] = word;
++        if (at + 1 < count) {
++            sCommand = (uint8_t)command;
++            sParamCount = at + 1;
++            return;
++        }
++        sCommand = 0;
++    } else if (count == 1) {
++        sParams[0] = word;
++        sCommand = 0;
++    } else if (count < 0) {
++        return;
++    }
++    sParamCount = 0;
++    sHandlers[command](word, command);
++}
++#endif
++
  void pc_gpu3d_flush(void) {
      if (!sSlotPending) {
          return;
-@@ -882,14 +1234,16 @@ void pc_gpu3d_flush(void) {
+@@ -882,14 +1586,16 @@ void pc_gpu3d_flush(void) {
      }
  }
  
@@ -1105,7 +1590,7 @@ index a4eb51e..a3fb9ad 100644
      *REG_RAM_COUNT = (uint32_t)sGathering->count | (uint32_t)sVertexRamCount << 16;
      for (int i = 0; i < 16; i++) {
          REG_CLIPMTX_RESULT[i] = clip->m[i / 4][i % 4];
-@@ -933,7 +1287,13 @@ void *pc_gpu3d_register_access(uintptr_t addr) {
+@@ -933,7 +1639,13 @@ void *pc_gpu3d_register_access(uintptr_t addr) {
          return &sSlot;
      }
      if (addr >= STATUS_FIRST && addr < STATUS_END) {
@@ -1120,7 +1605,7 @@ index a4eb51e..a3fb9ad 100644
      }
      return NULL;
  }
-@@ -947,15 +1307,21 @@ uintptr_t pc_gpu3d_resolve(const void *storage) {
+@@ -947,15 +1659,21 @@ uintptr_t pc_gpu3d_resolve(const void *storage) {
          sSlotPending = false;
          return sSlotAddr;
      }
@@ -1142,7 +1627,7 @@ index a4eb51e..a3fb9ad 100644
      if (bank < 0 || bank > 3 || !pc_compose_capture_wide(bank)) {
          return false;
      }
-@@ -965,6 +1331,7 @@ bool pc_gpu3d_draw_wide_capture(int bank) {
+@@ -965,6 +1683,7 @@ bool pc_gpu3d_draw_wide_capture(int bank) {
  
  void pc_gpu3d_vblank(void) {
      pc_gpu3d_flush();
@@ -1150,7 +1635,7 @@ index a4eb51e..a3fb9ad 100644
      sVblanks++;
      if (!sSwapPending) {
          const Gpu3dPolygonList *again = pc_gpu3d_interp_idle();
-@@ -979,11 +1346,15 @@ void pc_gpu3d_vblank(void) {
+@@ -979,11 +1698,15 @@ void pc_gpu3d_vblank(void) {
      sGathering->manualSort = (sSwapParam & 1) != 0;
      sGathering->wBuffer = (sSwapParam & 2) != 0;
      Gpu3dPolygonList *done = sGathering;
@@ -1591,6 +2076,28 @@ index 9be6c75..c9d3492 100644
  }
  
  static void SoftwareRender(const Gpu3dPolygonList *list) {
+diff --git a/host/hw_reg.c b/host/hw_reg.c
+index 91b1f7e..ee46a96 100644
+--- a/host/hw_reg.c
++++ b/host/hw_reg.c
+@@ -25,13 +25,12 @@ void *pc_reg_storage(uintptr_t addr) {
+     if (slot != NULL) {
+         return slot;
+     }
+-    pc_vram_sync();
+-    pc_lcd_update();
++    pc_lcd_update(); // VRAM is mapped again in it
+     pc_vram_register_access(addr);
+     // The timers' counters read as they are now, and are written as their reload values, through storage of their own
+-    slot = pc_timer_register_access(addr, pc_lcd_cycle());
+-    if (slot != NULL) {
+-        return slot;
++    // (ooe-mister: the update has taken in what was written to a timer before)
++    if (addr >= 0x04000100 && addr < 0x04000110) {
++        return pc_timer_register_access(addr, pc_lcd_cycle());
+     }
+     // The card's SPI bus sends a byte for each write of its data register
+     slot = pc_aux_spi_register_access(addr);
 diff --git a/host/input.c b/host/input.c
 index 127c985..0a59bf4 100644
 --- a/host/input.c
@@ -1786,7 +2293,7 @@ index 127c985..0a59bf4 100644
  
  uint16_t pc_input_keyinput(void) {
 diff --git a/host/lcd.c b/host/lcd.c
-index 320187e..21aabcd 100644
+index 320187e..cf9bbf9 100644
 --- a/host/lcd.c
 +++ b/host/lcd.c
 @@ -14,6 +14,7 @@
@@ -1797,7 +2304,15 @@ index 320187e..21aabcd 100644
  #include <stdlib.h>
  
  #define REG_DISPSTAT ((volatile uint16_t *)0x04000004)
-@@ -49,6 +50,7 @@
+@@ -32,6 +33,7 @@
+ #define IF_VBLANK 0x00000001
+ #define IF_HBLANK 0x00000002
+ #define IF_VCOUNT 0x00000004
++#define IF_GXFIFO 0x00200000
+ #define REG_IE ((volatile uint32_t *)0x04000210)
+ 
+ #define LINES_PER_FRAME 263
+@@ -49,6 +51,7 @@
  // How far the DS's clock may run ahead of real time before the host sleeps. The game waits for the next line many
  // times a frame, and a sleep for each would cost more than the waiting saves
  #define PACE_LEAD_NS 1000000
@@ -1805,7 +2320,28 @@ index 320187e..21aabcd 100644
  // The DS's frame rate, about 59.83 a second
  #define DS_FRAME_HZ ((double)BUS_HZ / (CYCLES_PER_LINE * LINES_PER_FRAME))
  // Pacing by the display: how far from a whole number of DS frames a refresh rate may be, and the most refreshes a frame
-@@ -147,39 +149,85 @@ bool pc_lcd_fixed_time(void) {
+@@ -75,6 +78,20 @@ static uint64_t sFixedNs;
+ static bool sInitialized;
+ #define FIXED_STEP_NS 30
+ 
++// ooe-mister: the game reaches registers thousands of times a frame, and at nearly all of them the display has nothing
++// to do. So each full update on the fixed clock works out until when that stays so: the next line's or hblank's start,
++// VCOUNT's next step or a timer's interrupt, whichever is first. Until then an update only moves the clock on, unless
++// the game wrote DISPSTAT, a timer or the 3D FIFO's interrupt mode meanwhile. The outcome is the same to the nanosecond.
++// NITROSDK_PC_QUIET_UPDATES=0 makes every update a full one
++static bool sQuietAllowed;
++static uint64_t sQuietUntil;
++static uint32_t sStatusLeft; // DISPSTAT and VCOUNT as the last full update left them
++#define REG_STATUS ((volatile uint32_t *)0x04000004)
++#define REG_GXSTAT ((volatile uint32_t *)0x04000600)
++#define GXSTAT_IRQ_MODE 0xc0000000u
++// A cycle is 29.84 ns
++#define CYCLE_NS_FLOOR 29
++
+ // Pacing by the display (PC_SETTING_PACING, lcd.h): the display's refreshes in each DS frame while it applies, else 0
+ static bool sPacingAllowed;
+ static int sRefreshes;
+@@ -147,39 +164,85 @@ bool pc_lcd_fixed_time(void) {
  
  // The conversions go through whole seconds, which keeps their products in 64 bits however long the program runs. The
  // clock is read many times between its steps, and its steps are small, so the last conversion is kept with what its
@@ -1916,7 +2452,7 @@ index 320187e..21aabcd 100644
  }
  
  uint64_t pc_lcd_cycle(void) {
-@@ -187,9 +235,55 @@ uint64_t pc_lcd_cycle(void) {
+@@ -187,9 +250,55 @@ uint64_t pc_lcd_cycle(void) {
  }
  
  static uint64_t LineStartNs(uint64_t line) {
@@ -1973,7 +2509,7 @@ index 320187e..21aabcd 100644
  }
  
  // For debugging: with NITROSDK_PC_SCREENSHOTS naming a directory, the screens are saved there once a second, or every
-@@ -203,6 +297,16 @@ static void SaveScreenshot(void) {
+@@ -203,6 +312,16 @@ static void SaveScreenshot(void) {
  
      if (directory != NULL && interval > 0 && sFramesDone % (uint64_t)interval == 0) {
          SDL_snprintf(path, sizeof(path), "%s/frame%05llu.bmp", directory, (unsigned long long)sFramesDone);
@@ -1990,7 +2526,7 @@ index 320187e..21aabcd 100644
          if (size != NULL && SDL_strcmp(size, "ds") == 0) {
              pc_video_save_ds(path);
          } else {
-@@ -280,6 +384,13 @@ static void UpdatePacing(void) {
+@@ -280,6 +399,13 @@ static void UpdatePacing(void) {
          }
      }
      sRefreshes = refreshes;
@@ -2004,7 +2540,17 @@ index 320187e..21aabcd 100644
      SetRate(sSpeed, scale);
  }
  
-@@ -324,6 +435,13 @@ void pc_lcd_init(void) {
+@@ -306,6 +432,9 @@ void pc_lcd_init(void) {
+     sInitialized = true;
+     sFixed = SDL_getenv("NITROSDK_PC_FIXED_TIME") != NULL;
+     sFixedNs = 0;
++    const char *quiet = SDL_getenv("NITROSDK_PC_QUIET_UPDATES");
++    sQuietAllowed = quiet == NULL || SDL_strcmp(quiet, "0") != 0;
++    sQuietUntil = 0;
+     sSpeed = 1;
+     sRealAt = sScaledAt = pc_stream_ticks_ns();
+     sStart = RealNs();
+@@ -324,6 +453,13 @@ void pc_lcd_init(void) {
      OpenPaceLog();
  }
  
@@ -2018,7 +2564,7 @@ index 320187e..21aabcd 100644
  // The start of vblank: the frame is shown, and the host's work for it done. Returns the interrupts it requests
  static uint32_t StartVblank(void) {
      *VBLANK_COUNT += 1;
-@@ -369,6 +487,9 @@ static uint32_t StartLine(uint64_t absolute) {
+@@ -369,6 +505,9 @@ static uint32_t StartLine(uint64_t absolute) {
          // The 3D frame the last vblank began is shown from this frame on
          pc_gpu3d_finish();
          pc_gpu2d_frame_start();
@@ -2028,7 +2574,7 @@ index 320187e..21aabcd 100644
      }
      if (line >= DISPLAY_DMA_FIRST_LINE && line <= DISPLAY_DMA_LAST_LINE) {
          pc_dma_start(PC_DMA_DISPLAY_START);
-@@ -378,10 +499,18 @@ static uint32_t StartLine(uint64_t absolute) {
+@@ -378,10 +517,18 @@ static uint32_t StartLine(uint64_t absolute) {
      if (line < VISIBLE_LINES) {
          pc_gpu2d_display_fifo_line_start();
          pc_dma_display_fifo_line();
@@ -2048,7 +2594,56 @@ index 320187e..21aabcd 100644
      }
      if (line == VISIBLE_LINES) {
          pc_dma_stop(PC_DMA_MAIN_MEMORY_DISPLAY);
-@@ -432,13 +561,13 @@ void pc_lcd_update(void) {
+@@ -423,27 +570,78 @@ static void StartLines(void) {
+     }
+ }
+ 
++// Whether nothing but the clock changes up to ns
++static bool Quiet(uint64_t ns) {
++    return ns < sQuietUntil && *REG_STATUS == sStatusLeft && pc_timer_settled() && !pc_gpu3d_slot_pending();
++}
++
++// What an update still does then. The 3D FIFO's interrupt is requested all the time, as pc_gpu3d_update does it: the game
++// leaves that interrupt chosen in GXSTAT for good
++static void QuietUpdate(void) {
++    if (*REG_GXSTAT & GXSTAT_IRQ_MODE) {
++        *REG_IF |= IF_GXFIFO;
++    }
++    pc_vram_sync();
++    pc_dma_run_pending();
++}
++
++// left: the cycles from now to the next thing that happens. One is held back for the part of a cycle now is into
++static void SetQuiet(uint64_t left) {
++    sStatusLeft = *REG_STATUS;
++    sQuietUntil = left > 1 ? Now() + (left - 1) * CYCLE_NS_FLOOR : 0;
++}
++
++void pc_lcd_steps(unsigned int n) {
++    if (!sFixed) {
++        pc_lcd_update();
++        return;
++    }
++    if (Quiet(sFixedNs + n * FIXED_STEP_NS)) {
++        sFixedNs += n * FIXED_STEP_NS;
++        QuietUpdate();
++        return;
++    }
++    while (n-- > 0) {
++        pc_lcd_update();
++    }
++}
++
+ void pc_lcd_update(void) {
+     if (sFixed) {
+         sFixedNs += FIXED_STEP_NS;
++        if (Quiet(sFixedNs)) {
++            QuietUpdate();
++            return;
++        }
+     }
+     pc_gpu3d_update();
+     pc_vram_sync();
      pc_dma_run_pending();
      *REG_IF |= pc_timer_update(pc_lcd_cycle());
      StartLines();
@@ -2057,16 +2652,32 @@ index 320187e..21aabcd 100644
 -    bool hblank = cycles % CYCLES_PER_LINE >= HBLANK_CYCLE;
 +    const Clock *clock = ClockAt(&sNowClock, Now());
 +    uint32_t line = clock->lineInFrame;
-+    bool hblank = clock->cycles - clock->lineCycle >= HBLANK_CYCLE;
++    const uint32_t into = (uint32_t)(clock->cycles - clock->lineCycle);
++    bool hblank = into >= HBLANK_CYCLE;
++    uint64_t left = (hblank ? CYCLES_PER_LINE : HBLANK_CYCLE) - into;
      // The host's own work at the start of vblank is no time on the DS: the game sees vblank begin once it is done,
      // which code that must act in the first lines of vblank depends on
      if (line >= VISIBLE_LINES) {
 -        uint64_t sinceWork = LinesAt(Now() - sVblankWorkDone);
-+        uint64_t sinceWork = ClockAt(&sWorkClock, Now() - sVblankWorkDone)->line;
++        const Clock *work = ClockAt(&sWorkClock, Now() - sVblankWorkDone);
++        uint64_t sinceWork = work->line;
++        left = SDL_min(left, CYCLES_PER_LINE - (work->cycles - work->lineCycle));
          line = (uint32_t)SDL_min((uint64_t)LINES_PER_FRAME - 1, VISIBLE_LINES + sinceWork);
      }
      *REG_VCOUNT = (uint16_t)line;
-@@ -467,7 +596,28 @@ static uint64_t NextEventNs(uint64_t deadline, uint64_t now) {
+     uint16_t dispstat = *REG_DISPSTAT & ~(DISPSTAT_VBLANK | DISPSTAT_HBLANK);
+     *REG_DISPSTAT = dispstat | (line >= VISIBLE_LINES ? DISPSTAT_VBLANK : 0) | (hblank ? DISPSTAT_HBLANK : 0);
++    // Lines that wait for the game to take an interrupt leave no quiet time
++    if (sFixed && sQuietAllowed && sNextLine > clock->line) {
++        uint64_t timer = pc_timer_next_interrupt(clock->cycles);
++        SetQuiet(timer != UINT64_MAX ? SDL_min(left, timer - clock->cycles) : left);
++    } else {
++        sQuietUntil = 0;
++    }
+ }
+ 
+ // The time of the next thing that can wake the CPU: the next vblank, a timer's interrupt, or with the hblank or VCOUNT
+@@ -467,7 +665,28 @@ static uint64_t NextEventNs(uint64_t deadline, uint64_t now) {
  
  // Sleeps until real time has caught up with the fixed clock, once it is ahead by more than PACE_LEAD_NS
  static void Pace(void) {
@@ -2096,10 +2707,21 @@ index 320187e..21aabcd 100644
          Delay(sFixedNs - real);
      }
 diff --git a/host/lcd.h b/host/lcd.h
-index b5c1687..bc5de1f 100644
+index b5c1687..6339a7e 100644
 --- a/host/lcd.h
 +++ b/host/lcd.h
-@@ -64,4 +64,7 @@ double pc_lcd_display_scale(void);
+@@ -36,6 +36,10 @@ uint64_t pc_lcd_now_ns(void);
+ 
+ void pc_lcd_update(void);
+ 
++// ooe-mister: n updates in a row, with nothing done between them. For the module's versions of functions that reached as
++// many registers: on the fixed clock the same time passes as with the game's own
++void pc_lcd_steps(unsigned int n);
++
+ // The bus cycles since pc_lcd_init, on the DS's clock
+ uint64_t pc_lcd_cycle(void);
+ 
+@@ -64,4 +68,7 @@ double pc_lcd_display_scale(void);
  // The display's refreshes in each DS frame: 2 at 120 Hz and 4 at 240 Hz while the clock follows the display, else 1
  int pc_lcd_refreshes_per_frame(void);
  
@@ -2137,7 +2759,7 @@ index 406f6a4..8162b51 100644
          SDL_LogError(SDL_LOG_CATEGORY_SYSTEM, "Mapping %s at %p failed: %s", name, want, strerror(errno));
          return false;
 diff --git a/host/preempt.c b/host/preempt.c
-index 7c7d4d9..fd6912e 100644
+index 7c7d4d9..1fbcb9e 100644
 --- a/host/preempt.c
 +++ b/host/preempt.c
 @@ -8,7 +8,7 @@
@@ -2244,7 +2866,7 @@ index 7c7d4d9..fd6912e 100644
          sGaveUpAt = (uintptr_t)regs[REG_IP];
          return true;
      }
-@@ -281,18 +332,37 @@ static bool Spinning(const greg_t *regs) {
+@@ -281,22 +332,53 @@ static bool Spinning(const greg_t *regs) {
  static void OnSignal(int signal, siginfo_t *info, void *context) {
      (void)signal;
      (void)info;
@@ -2281,8 +2903,24 @@ index 7c7d4d9..fd6912e 100644
 +#endif
  }
  
++#if defined(DOS_MISTER)
++void dos_nsp_mister_second_core(const char *what, int nice);
++#endif
++
  static int Watch(void *unused) {
-@@ -363,6 +433,7 @@ bool pc_preempt_init(const void *moduleCode, void (*interrupt)(void), const void
+     (void)unused;
++#if defined(DOS_MISTER)
++    // ooe-mister: this wakes a thousand times a second, each time in place of the game when it runs on the game's core.
++    // DOS_WATCH_CORE=0 leaves it to the kernel
++    const char *core = SDL_getenv("DOS_WATCH_CORE");
++    if (core == NULL || SDL_strcmp(core, "0") != 0) {
++        dos_nsp_mister_second_core("spin watch", -15);
++    }
++#endif
+     uint32_t last = sProgress;
+     uint64_t stalled = 0;
+ 
+@@ -363,6 +445,7 @@ bool pc_preempt_init(const void *moduleCode, void (*interrupt)(void), const void
          return false;
      }
      sInterrupt = interrupt;
@@ -3216,7 +3854,7 @@ index f1d326c..896d204 100644
      sBase += (real - sBaseReal) * sSpeed;
      sBaseReal = real;
 diff --git a/host/timer.c b/host/timer.c
-index e034267..dfab90a 100644
+index e034267..f98b84e 100644
 --- a/host/timer.c
 +++ b/host/timer.c
 @@ -32,6 +32,8 @@ static Slot sSlot;
@@ -3237,7 +3875,7 @@ index e034267..dfab90a 100644
          sTimers[index].reload = sSlot.halves[0];
      }
      if (sSlot.halves[1] != sGivenControl) {
-@@ -128,11 +130,18 @@ void *pc_timer_register_access(uintptr_t addr, uint64_t cycle) {
+@@ -128,11 +130,22 @@ void *pc_timer_register_access(uintptr_t addr, uint64_t cycle) {
      int index = (int)((addr - TIMERS_FIRST) / 4);
      Update(cycle);
      sSlotTimer = index;
@@ -3253,14 +3891,26 @@ index e034267..dfab90a 100644
 +    }
 +}
 +
++bool pc_timer_settled(void) {
++    return sSlotTimer < 0 && sRequests == 0;
++}
++
  uint32_t pc_timer_update(uint64_t cycle) {
      pc_timer_flush(cycle);
      Update(cycle);
 diff --git a/host/timer.h b/host/timer.h
-index b219fdf..d3a0935 100644
+index b219fdf..6d3b32d 100644
 --- a/host/timer.h
 +++ b/host/timer.h
-@@ -15,6 +15,10 @@
+@@ -1,6 +1,7 @@
+ #ifndef NITROSDK_PC_HOST_TIMER_H
+ #define NITROSDK_PC_HOST_TIMER_H
+ 
++#include <stdbool.h>
+ #include <stdint.h>
+ 
+ // The ARM9's four hardware timers. Each counts up from its reload value at the bus clock divided by its prescaler (1,
+@@ -15,9 +16,16 @@
  // The timers' storage for an access to addr, or NULL if it is no timer's. Takes the last access's writes first
  void *pc_timer_register_access(uintptr_t addr, uint64_t cycle);
  
@@ -3270,6 +3920,12 @@ index b219fdf..d3a0935 100644
 +
  // Every timer stopped at 0 with no access pending, as at power on
  void pc_timer_reset(void);
+ 
++// ooe-mister: whether nothing is left to take in: no access's storage given out, no request found and not returned
++bool pc_timer_settled(void);
++
+ // Takes the last access's writes
+ void pc_timer_flush(uint64_t cycle);
  
 diff --git a/host/video.c b/host/video.c
 index 0ffe018..61bcae3 100644
@@ -3332,12 +3988,15 @@ index 0ffe018..61bcae3 100644
          return -1;
      }
 diff --git a/host/vram.c b/host/vram.c
-index 8866b3a..1950142 100644
+index 8866b3a..2ce7acf 100644
 --- a/host/vram.c
 +++ b/host/vram.c
-@@ -48,6 +48,8 @@ static uint8_t *sLinear;
+@@ -46,8 +46,10 @@ static const Bank sBanks[PC_VRAM_BANK_COUNT] = {
+ static int sFile = -1;
+ static uint8_t *sLinear;
  // VRAMCNT's bytes as Remap last mapped them, in the order they are in the registers, with WRAMCNT's left at 0
- static uint8_t sMappedRegs[10];
+-static uint8_t sMappedRegs[10];
++static uint8_t sMappedRegs[10] __attribute__((aligned(4)));
  static volatile bool sPending;
 +// dos-mister: whether VRAM is closed to the game (pc_vram_register_access) until the next Remap
 +static bool sClosed;
@@ -3456,7 +4115,7 @@ index 8866b3a..1950142 100644
              return false;
          }
      }
-@@ -138,6 +233,7 @@ bool pc_vram_reset(void) {
+@@ -138,19 +233,17 @@ bool pc_vram_reset(void) {
  void pc_vram_register_access(uintptr_t addr) {
      if (addr >= VRAMCNT_FIRST && addr <= VRAMCNT_LAST) {
          sPending = true;
@@ -3464,6 +4123,24 @@ index 8866b3a..1950142 100644
          mprotect((void *)VRAM_ADDRESS, VRAM_SIZE, PROT_NONE);
      }
  }
+ 
+ void pc_vram_sync(void) {
+-    uint8_t regs[10];
+-    uint64_t now[2] = {0, 0}, mapped[2] = {0, 0};
+-
+-    memcpy(regs, (const void *)VRAMCNT_FIRST, sizeof(regs));
+-    regs[7] = 0;
+-    memcpy(now, regs, sizeof(regs));
+-    memcpy(mapped, sMappedRegs, sizeof(sMappedRegs));
+-    if (sPending || now[0] != mapped[0] || now[1] != mapped[1]) {
++    // ooe-mister: whole words, as this runs at every register access; WRAMCNT, the eighth byte, is no bank's
++    const volatile uint32_t *now = (const volatile uint32_t *)VRAMCNT_FIRST;
++    const uint32_t *mapped = (const uint32_t *)(const void *)sMappedRegs;
++    if (sPending || now[0] != mapped[0] || ((now[1] ^ mapped[1]) & 0x00ffffffu) != 0 ||
++        *(const volatile uint16_t *)(VRAMCNT_FIRST + 8) != *(const uint16_t *)(const void *)(sMappedRegs + 8)) {
+         sPending = false;
+         if (!Remap()) {
+             SDL_LogCritical(SDL_LOG_CATEGORY_SYSTEM, "Mapping VRAM failed: %s", strerror(errno));
 diff --git a/host/vram.h b/host/vram.h
 index 9ee9ff8..55d860b 100644
 --- a/host/vram.h
@@ -3734,7 +4411,7 @@ index 29585be..68010b9 100644
      u32 pending;
  
 diff --git a/sdk/nitro/wm/wm_nitro.c b/sdk/nitro/wm/wm_nitro.c
-index 2c80866..e32a17a 100644
+index 2c80866..218ddc7 100644
 --- a/sdk/nitro/wm/wm_nitro.c
 +++ b/sdk/nitro/wm/wm_nitro.c
 @@ -28,6 +28,7 @@ typedef union Answer {
@@ -3745,7 +4422,7 @@ index 2c80866..e32a17a 100644
      WMStartConnectCallback connect;
      WMDisconnectCallback disconnect;
      WMStartMPCallback mp;
-@@ -42,6 +43,9 @@ typedef struct Pending {
+@@ -42,8 +43,23 @@ typedef struct Pending {
  } Pending;
  
  static Pending sPending[ANSWER_COUNT];
@@ -3754,16 +4431,33 @@ index 2c80866..e32a17a 100644
 +static int sPendingCount;
  static WMStatus sStatus;
  static u16 sTgid;
++// ooe-mister: whether WM is started. Between its end and its next start the ARM9 has no status to read, and code that
++// ends the wireless waits for that: OoE's Nintendo Wi-Fi Connection setup, for WM_GetAllowedChannel's error
++static BOOL sInitialized;
++
++// WM is over: what was asked before gets no answer any more, as the game frees the memory its callbacks use. An access
++// point search that was ended still answered up to two seconds later, and OoE's setup crashed in its callback
++static void Stop(void) {
++    sInitialized = FALSE;
++    for (int i = 0; i < ANSWER_COUNT; i++) {
++        sPending[i].callback = NULL;
++    }
++}
  
-@@ -51,6 +55,7 @@ static void Deliver(void *arg) {
+ static void Deliver(void *arg) {
+     Pending *pending = arg;
+@@ -51,6 +67,10 @@ static void Deliver(void *arg) {
      WMCallbackFunc callback = pending->callback;
  
      pending->used = FALSE;
 +    sPendingCount--;
++    if (answer.base.apiid == WM_APIID_END) {
++        Stop();
++    }
      if (callback != NULL) {
          callback(&answer);
      }
-@@ -58,6 +63,9 @@ static void Deliver(void *arg) {
+@@ -58,6 +78,9 @@ static void Deliver(void *arg) {
  
  // The answers that are due, as the FIFO's interrupt
  void pc_arm7_wm_tick(void) {
@@ -3773,7 +4467,7 @@ index 2c80866..e32a17a 100644
      unsigned long long now = pc_host->time_ns();
  
      for (int i = 0; i < ANSWER_COUNT; i++) {
-@@ -74,6 +82,7 @@ static Answer *Queue(WMCallbackFunc callback, u16 apiid, unsigned long long dela
+@@ -74,6 +97,7 @@ static Answer *Queue(WMCallbackFunc callback, u16 apiid, unsigned long long dela
              Pending *pending = &sPending[i];
  
              pending->used = TRUE;
@@ -3781,7 +4475,20 @@ index 2c80866..e32a17a 100644
              pending->due = pc_host->time_ns() + delay;
              pending->callback = callback;
              MI_CpuClear8(&pending->answer, sizeof(pending->answer));
-@@ -179,6 +188,68 @@ WMErrCode WM_StartScan(WMCallbackFunc callback, const WMScanParam *param) {
+@@ -97,10 +121,12 @@ WMErrCode WM_Init(void *wmSysBuf, u16 dmaNo) {
+     (void)dmaNo;
+     MI_CpuClear8(&sStatus, sizeof(sStatus));
+     sStatus.state = WM_STATE_READY;
++    sInitialized = TRUE;
+     return WM_ERRCODE_SUCCESS;
+ }
+ 
+ WMErrCode WM_Finish(void) {
++    Stop();
+     sStatus.state = WM_STATE_READY;
+     return WM_ERRCODE_SUCCESS;
+ }
+@@ -179,6 +205,68 @@ WMErrCode WM_StartScan(WMCallbackFunc callback, const WMScanParam *param) {
      return WM_ERRCODE_OPERATING;
  }
  
@@ -3850,3 +4557,12 @@ index 2c80866..e32a17a 100644
  WMErrCode WM_EndScan(WMCallbackFunc callback) {
      return Request(callback, WM_APIID_END_SCAN, WM_STATE_IDLE);
  }
+@@ -274,7 +362,7 @@ WMErrCode WM_SetEntry(WMCallbackFunc callback, BOOL enabled) {
+ }
+ 
+ u16 WM_GetAllowedChannel(void) {
+-    return ALLOWED_CHANNELS;
++    return sInitialized ? ALLOWED_CHANNELS : 0x8000; // the SDK's answer when WM is not started
+ }
+ 
+ u16 WM_GetDispersionBeaconPeriod(void) {

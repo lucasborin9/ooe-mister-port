@@ -154,7 +154,8 @@ Found by reading the code. In play only the title and name entry were tried.
   - Together, before and after: full updates of the DS's clock and LCD a frame 4,802 → 304 (6:0:2), 5,138 → 308 (8:2:4), 2,809 → 299 (6:0:15);
     trips through a port's stub 13,737 → 3,127, 19,943 → 5,245, 24,182 → 4,010. The game thread's median on the emulated driver, both
     builds side by side: 7.9 → 5.0 ms, 9.2 → 5.5, 8.7 → 5.6. qemu makes just such calls dear, so expect less than that share on the A9.
-  - `OOE_NATIVE=0` leaves all of these to the game's code, or its bits choose: 1 divisions, 2 tile, 4 sprite.
+  - `OOE_NATIVE=0` leaves the divisions to the game's code. Both speed branches had a C version of the two quads; the one in
+    `gx_ports.c` (`TakeQuad`, `DOS_GX_FAST` bit 8) was kept.
   - *Updates between two events* (`pc_lcd_update`): nothing but the clock moves until the next line, HBlank, timer or VCOUNT step, so the
     update only adds its 30 ns. `NITROSDK_PC_QUIET_UPDATES=0` turns it off. The game leaves GXSTAT's FIFO interrupt chosen for good, so that
     can't be a reason for the full update: a first version made it one and never took the short way.
@@ -201,8 +202,9 @@ every entry opens and comes back, and the modes play. The network is `port/nsp_m
   that a COLOR then replaces. `DOS_GX_FAST` switches them (sum of 1, 2, 4, 8; 0 for none).
 - **The game reads what it never wrote:** the strip drawer `func_02052270` sends its first two texture coordinates from its caller's stack,
   unset. They hold what the host left there, so **the gate's picture in 6:0:15 differs between any two builds** whose code differs
-  in stack use. Shown by painting the stack: the paint came out as the coordinates. To compare builds, zero these two (stores at
-  0x02052430-0x020524d8 with r6 = 1) in a test copy of both.
+  in stack use. Shown by painting the stack: the paint came out as the coordinates. The checks set
+  `DOS_GX_UNSET_ZERO=1`, which makes the two 0 (`Unset` in `gx_ports.c`). With it the merged build equals 02418d5 in 6:0:15 and 8:2:4,
+  picture and sound, 2,399 frames each.
 - **The profile's large unnamed libc symbol** (0x17766) is `__libc_do_syscall`, where a sleep returns. Most fits the spin watch
   (`preempt.c`), which wakes each millisecond on the profiler's own tick: its share is far more than its cost. `OnSignal`'s first
   instruction is overcounted the same way.

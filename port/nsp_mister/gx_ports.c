@@ -49,6 +49,7 @@ typedef struct Site {
     uint32_t pc;
     uint32_t instruction;
     bool shortStub;
+    bool unset; // see Unset
 } Site;
 
 static Site sSites[SITES];
@@ -201,6 +202,13 @@ static void Run(uint32_t i, uint32_t *r) {
 __attribute__((used)) void dos_gx_port_access(const Site *site, uint32_t *frame) {
     const uint32_t i = site->instruction;
     frame[14] = site->pc + 4;
+    if (site->unset && frame[6] == 1) {
+        const uint32_t rd = (i >> 12) & 15, held = frame[rd];
+        frame[rd] = 0;
+        Run(i, frame);
+        frame[rd] = held;
+        return;
+    }
     // The usual store of a word to a command port, STR with an immediate offset
     if ((i & 0x0f700000u) == 0x05000000u) {
         const uint32_t base = (i >> 16) & 15, data = (i >> 12) & 15, offset = i & 0xfffu;
@@ -311,9 +319,19 @@ static bool FlagsUnused(uint32_t pc) {
     return false;
 }
 
+// The strip drawer func_02052270 hands on two texture coordinates that its caller never set: they are what the last calls
+// left on the stack, so a picture with one differs between any two builds. DOS_GX_UNSET_ZERO=1 makes them 0, for the gate
+static bool Unset(uint32_t pc, uint32_t i) {
+    static int on = -1;
+    if (on < 0) {
+        on = getenv("DOS_GX_UNSET_ZERO") != NULL;
+    }
+    return on && pc >= 0x02052430u && pc < 0x020524d8u && (i & 0x0f700fffu) == 0x05000000u;
+}
+
 // STR of a word with an immediate offset and nothing written back, which the short stub can work out
 static bool Short(uint32_t pc, uint32_t i) {
-    return (dos_gx_fast() & 1) && (i & 0x0f700000u) == 0x05000000u && (i & 0xfffu) < 0x100u && FlagsUnused(pc + 4);
+    return (dos_gx_fast() & 1) && !Unset(pc, i) && (i & 0x0f700000u) == 0x05000000u && (i & 0xfffu) < 0x100u && FlagsUnused(pc + 4);
 }
 
 static void MakeShortStub(uint32_t at, uint32_t pc, uint32_t i) {
@@ -358,7 +376,7 @@ static int FindSite(uint32_t pc, uint32_t instruction) {
         return -1;
     }
     uint32_t n = sSiteCount++;
-    sSites[n] = (Site){pc, instruction, shortStub};
+    sSites[n] = (Site){pc, instruction, shortStub, Unset(pc, instruction)};
     sHash[h] = (uint16_t)(n + 1);
     if (shortStub) {
         if (*(const uint32_t *)(uintptr_t)CALL == 0) {
@@ -464,7 +482,7 @@ static void TakeQuad(uint32_t pc) {
             continue;
         }
         const uint32_t stub = FIRST_STUB + sSiteCount * STUB_WORDS * 4u;
-        sSites[sSiteCount++] = (Site){0, 0, false}; // the stub's place, for no site
+        sSites[sSiteCount++] = (Site){0}; // the stub's place, for no site
         MakeCall(stub, (uintptr_t)kQuads[k].function);
         *(volatile uint32_t *)(uintptr_t)kQuads[k].start = Branch(kQuads[k].start, stub);
         __builtin___clear_cache((char *)(uintptr_t)kQuads[k].start, (char *)(uintptr_t)(kQuads[k].start + 4u));

@@ -90,6 +90,12 @@ sleep 8
 grep -iE "^ *(\[|vsync_adjust|video_mode|direct_video|vga_scaler|vrr_mode)" /media/fat/MiSTer.ini >> "$LOG" 2>/dev/null
 echo "version $(cat "$HERE/VERSION" 2>/dev/null)" >> "$LOG"
 
+# What every program has used of the CPU so far, in 1/100 s: <pid>:<name> <ticks>
+ticks() {
+  cat /proc/[0-9]*/stat 2>/dev/null | awk '{ pid = $1; name = $0; sub(/^[^(]*\(/, "", name); sub(/\) [^)]*$/, "", name); gsub(/ /, "_", name)
+    rest = $0; sub(/^.*\) /, "", rest); split(rest, f, " "); print pid ":" name, f[12] + f[13] }'
+}
+
 cd "$HERE"
 # The host keeps its settings and console file under XDG folders; /root/.local is read-only on the MiSTer
 mkdir -p "$HERE/config" "$HERE/state"
@@ -222,6 +228,7 @@ elif [ "$SECS" = tour ] || [ "$SECS" = play ]; then
     fi
     [ -n "$SCRIPTED" ] && BUTTONS="NITROSDK_PC_AUTOPRESS=$(presses "$SCRIPT" $FRAMES)"
     AT=$(wc -l < "$LOG")
+    ticks > "$WORK/ticks"
     LINES_SHOWN=2 run "tour $I: $WHAT, room $ROOM, $SCRIPT" $((FRAMES / 50 + 30)) NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=$FRAMES \
       XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" "$BUTTONS" OOE_TEST_ROOM="$SPEC" \
       DOS_FRAME_LOG="$WORK/frames" DOS_PROFILE_FROM=300 PCPROF_OUT="$WORK/profile"
@@ -236,6 +243,9 @@ elif [ "$SECS" = tour ] || [ "$SECS" = play ]; then
     elif [ "$SCRIPT" = yours ]; then
       ASIDE=$(awk 'NR == FNR { a[NR] = $0; next } !at && $0 != a[FNR] { at = FNR } END { print at ? "off your path from second " at : "on your path" }' "$REC.path" "$WORK/path")
     fi
+    # What else ran meanwhile: something takes the game's core for 10 to 20 ms about once a second
+    ticks | awk 'NR == FNR { a[$1] = $2; next } $2 - a[$1] > 0 { print $2 - a[$1], $1 }' "$WORK/ticks" - | sort -rn | head -n 8 |
+      awk '{ s = s " " $2 "=" $1 } END { print "other programs, 1/100 s:" s }' >> "$LOG"
     # Frames 300 on: the average, the lowest 5 seconds, the game thread's median and 99 %, the late frames by cause
     # (as tools/frame_times.py), the sound's gaps after the first 5 s, and what stopped the place or makes it not count
     if [ -s "$WORK/frames" ]; then
