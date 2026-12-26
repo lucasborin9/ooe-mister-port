@@ -192,6 +192,10 @@ every entry opens and comes back, and the modes play. The network is `port/nsp_m
 - **By itself on the MiSTer:** `run_ooe.sh modes` plays all of these and the opening film (`tools/check/modes.txt`), making the saves it needs.
   A run passes if the game loads the same overlays in the same order as on the PC, ends by itself and logs no fault. That shows the way through
   the menus, not the picture or the sound. On mock SD cards all 21 pass and a wrong recording fails (`tools/check/mock_run.sh`).
+- **On the MiSTer** (`aee3a79`, 2026-12-26, nobody watching): 21 of 21 as on the PC, no fault logged. Shop, load, bonus modes, French, Barlowe and
+  the online modes 59.8 to 60.0 fps. Only the Wi-Fi setup utility (drawn on the CPU) dips: 57.4 to 59.6 on average, 47.8 in its lowest 5 s, up to 49
+  sound gaps. Left so: a settings menu that can't lead anywhere here.
+- **Soak** (`tour soak 6:0:15`, same build): 20 min in the heaviest 3D room, 71,700 frames, none late, no sound gap.
 - **The game's own ways, not faults:** a Wi-Fi race or shop that finds no access point (error 50099) starts the game again from its
   logos; AOSS searches until B, which can take up to 8 s to act; wireless searches last until B.
 - **Drawn on the CPU:** only the Wi-Fi setup utility, "fade of some layers" (BLDCNT brightens some layers to white, not the
@@ -287,3 +291,4 @@ like-for-like comparison.
   those sessions have no frame times, so it stays open. Before looking further, ask whether a menu was opened.
 - **The user opened MiSTer's menu during the film** (said 2026-12-26, to turn the volume down), which explains such a stall. `run_ooe.sh modes film` measures the
   film with nobody touching anything.
+- **Settled (2026-12-26):** the film by itself on the MiSTer, 5,000 frames: 60.0 fps, none late, no sound gap. The stalls were most likely MiSTer's menu.
