@@ -33,3 +33,7 @@ CLAUDE.local.md
 /played/
 # Logs already read, kept to compare with
 /logs-history/
+# Working notes, kept local
+/CLAUDE.md
+/docs/kickstart-prompt.md
+/mister-pinedra-porting-references.md

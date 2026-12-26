@@ -13,7 +13,7 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 | Speed (PC) | the heaviest rooms take the game's thread 9-10 ms at the median. PoR's worst took 10.9 there and 13.4 on the MiSTer |
 | Package | setup, `play.sh`, `measure` and `tour quick` run to the end on a mock SD card, the driver emulated. Only the warp room dips there (58.2 in its lowest 5 s) |
 | Touch | not needed in Shanoa's game; Albus's warp needs it |
-| MiSTer | **nothing has run on it yet** |
+| MiSTer | 60.0 fps in all thirteen tour places, the film, shop and bonus modes; first areas played by the user (2026-12-26) |
 
 ## What carried over from PoR
 - The host, its MiSTer backend and the GPU renderers, unchanged but for two more columns in the frame log.
@@ -44,7 +44,7 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 | M6 | **Bonus modes** | Albus (with the touch warp), Boss Rush, hard mode and the sound mode each start and play from the title's menu, with `OOE_UNLOCK=1` on the PC, then on the MiSTer |
 | M7 | **15 kHz CRT** | the user plays a session with `PND_240P=1`: stable picture, no borders cut, 60 fps. Half done: the user plays on a 15 kHz CRT with the default 480 lines (2026-12-26); `PND_240P=1` not tried |
 | M8 | **The whole game** | the user finishes it on their own save; every fault reported is fixed and replayed from its `.inputs` |
-| R | **Release** | 0.9.0 once M3 to M5 pass, 1.0.0 after M8. `CLAUDE.md`'s release checks: no personal detail, no ROM byte, setup and `--off` on a mock SD card |
+| R | **Release** | **0.9.0 on 2026-12-26.** 0.9.0 once M3 to M5 pass, 1.0.0 after M8. Release checks: no personal detail, no ROM byte, setup and `--off` on a mock SD card |
 
 ## Biggest risks
 1. **The A9 is not qemu.** The speed above ranks rooms and promises nothing. If a place is slow, its profile comes back with the tour; with no
@@ -60,5 +60,5 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 
 ## Not tested
 On the PC: the three area 19 rooms that need the bonus modes, and those modes beyond their first minute.
-On the MiSTer: a long session of real play, and `PND_240P=1`. (Shop, saving, film, bonus modes, French, online menus and a 20 min soak passed on 2026-12-26; nobody watched the modes.) (The fades: `measure` of 02418d5 went from 773 late frames to 11 and from 311 sound gaps to 2; the
+On the MiSTer: the game past its first areas, and `PND_240P=1`. (Shop, saving, film, bonus modes, French, online menus and a 20 min soak passed on 2026-12-26; nobody watched the modes.) (The fades: `measure` of 02418d5 went from 773 late frames to 11 and from 311 sound gaps to 2; the
 start and the monastery played fluidly.)
