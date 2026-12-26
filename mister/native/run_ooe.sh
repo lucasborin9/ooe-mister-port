@@ -12,6 +12,8 @@
 #                                                 measures as the tour does and keeps your buttons in played/: from then on the
 #                                                 tour plays those places as you did (TOUR_SCRIPTED=1: its own presses again).
 #   ... play water warp ...                       only these places, in place of their earlier recordings
+#   sh /media/fat/ooe-native/run_ooe.sh shop [minutes, default 5]  you play from Wygol, by Jacob's shop, with it open and
+#                                                 99,999 gold. On a copy of your save: whatever you do or save there is thrown away
 #   sh /media/fat/ooe-native/run_ooe.sh replay ooe-<time> [from] [to]  plays a run of yours (here or in logs/) again from its .inputs and
 #                                                 .sav up to frame <to> (default 15000, ~5 min; 60 frames a second) and
 #                                                 notes where the time goes from frame <from> on (default 6500); same rules
@@ -267,6 +269,18 @@ elif [ "$SECS" = tour ] || [ "$SECS" = play ]; then
   { echo "== tour: fps average and lowest 5 s, late frames by cause (game/drawing/screen), game thread's median and 99 %, sound gaps"
     cat "$WORK/summary"; } | tee -a "$LOG"
   [ "$KIND" = play ] && echo "Your buttons are in $PLAYED: the next tour plays them"
+elif [ "$SECS" = shop ]; then
+  # Event flags 42 (Jacob rescued, so that the shop is open), 7 and 8; any flag brings the gold (OOE_TEST_ROOM, ooe_boot.c)
+  MINUTES="${2:-5}"
+  case "$MINUTES" in *[!0-9]*|"") echo "shop [minutes]"; exit 1 ;; esac
+  SAVE="${ROM%.nds}.sav"
+  ln -s "$ROM" "$WORK/shop.nds"
+  ROM="$WORK/shop.nds"
+  [ -f "$SAVE" ] && cp "$SAVE" "$WORK/shop.sav" && cp "$SAVE" "$HERE/${NAME%.log}.sav"
+  echo "Take the controller: $MINUTES minutes in Wygol, then it ends by itself"
+  run "Jacob's shop" $((MINUTES * 60 + 60)) NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=$((MINUTES * 3600)) \
+    XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" NITROSDK_PC_INPUT_LOG="$WORK/inputs" \
+    OOE_TEST_ROOM="1:1:0:640:320:0:0:43:28::42:7:8"
 elif [ "$SECS" = replay ]; then
   RUN="$HERE/$(basename "${2:-none}")"
   RUN="${RUN%.inputs}"
