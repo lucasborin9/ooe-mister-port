@@ -14,6 +14,10 @@
 #   ... play water warp ...                       only these places, in place of their earlier recordings
 #   sh /media/fat/ooe-native/run_ooe.sh shop [minutes, default 5]  you play from Wygol, by Jacob's shop, with it open and
 #                                                 99,999 gold. On a copy of your save: whatever you do or save there is thrown away
+#   sh /media/fat/ooe-native/run_ooe.sh modes    plays the shop, the opening film, a load, the bonus modes, French and the online menus by itself
+#                                                 (modes/, ~26 min) and says of each whether it got where it does on the PC;
+#                                                 leave the controller and MiSTer's menu alone. Your save isn't used
+#   ... modes film albus ...                      only these (and the shop first when they need its save)
 #   sh /media/fat/ooe-native/run_ooe.sh replay ooe-<time> [from] [to]  plays a run of yours (here or in logs/) again from its .inputs and
 #                                                 .sav up to frame <to> (default 15000, ~5 min; 60 frames a second) and
 #                                                 notes where the time goes from frame <from> on (default 6500); same rules
@@ -117,6 +121,25 @@ run() {
   GAME=
   cp "$LOG" "$HERE/$NAME"
   tail -n +$((FROM + 1)) "$LOG" | grep -E "^\[dos-speed|exit code|Crashed|no new frame" | tail -n ${LINES_SHOWN:-4}
+}
+
+# One line in $WORK/summary for the run whose log starts after line AT: from frame 300 on, the average, the lowest 5 seconds, the late
+# frames by cause (as tools/frame_times.py), the game thread's median and 99 %, the sound's gaps after the first
+# 5 s, and what stopped the run or makes it not count (BAD)
+report() { # WHAT ROOM SCRIPT
+  BAD=$(tail -n +$((AT + 1)) "$LOG" | awk -v room="$2" '/no new frame/ { print "HUNG" } /Crashed/ { print "CRASHED" } /nimplemented/ { print "UNIMPLEMENTED" }
+    /^exit code/ && $3 != 0 { print "exit " $3 } /^ooe-room/ && room != "-" && $5 != 8 { print "NOT-IN-GAME" }' | sort -u | tr '\n' ' ')
+  if [ -s "$WORK/frames" ]; then
+    awk -F, 'NR > 1 && $1 >= 300 { print $3 }' "$WORK/frames" | sort -n > "$WORK/cpu"
+    CPU=$(awk '{ v[NR] = $1 } END { if (NR) printf "%5.1f %5.1f", v[int(NR / 2) + 1], v[int(NR * 99 / 100) + 1] }' "$WORK/cpu")
+    TIMES=$(awk -F, 'NR > 1 && $1 >= 300 && NF > 6 { if (n++) { d = $2 - p; if (d > 25) { if ($3 > 16.7) g++; else if ($5 > 14) w++; else o++ } } else s = $2
+        p = $2; t[n] = $2; if (n > 300) { f = 300000 / (t[n] - t[n - 300]); if (!lo || f < lo) lo = f } }
+      END { if (n > 1) printf "%5.1f %5.1f late %d/%d/%d", (n - 1) * 1000 / (p - s), lo, g, w, o }' "$WORK/frames")
+    GAPS=$(tail -n +$((AT + 1)) "$LOG" | awk '/sound gaps/ { sub(/.*sound gaps /, ""); v = $1 + 0; if (!n++) a = v; b = v } END { print b - a }')
+    printf '%-17s %-9s %-5s fps %s, game ms %s, gaps %s %s%s\n' "$1" "$(echo "$2" | cut -d: -f1-3)" "$3" "$TIMES" "$CPU" "$GAPS" "$BAD" "$ASIDE" >> "$WORK/summary"
+  else
+    printf '%-17s %-9s %-5s NO FRAMES %s\n' "$1" "$2" "$3" "$BAD" >> "$WORK/summary"
+  fi
 }
 
 if [ "$SECS" = measure ]; then
@@ -248,21 +271,7 @@ elif [ "$SECS" = tour ] || [ "$SECS" = play ]; then
     # What else ran meanwhile: something takes the game's core for 10 to 20 ms about once a second
     ticks | awk 'NR == FNR { a[$1] = $2; next } $2 - a[$1] > 0 { print $2 - a[$1], $1 }' "$WORK/ticks" - | sort -rn | head -n 8 |
       awk '{ s = s " " $2 "=" $1 } END { print "other programs, 1/100 s:" s }' >> "$LOG"
-    # Frames 300 on: the average, the lowest 5 seconds, the game thread's median and 99 %, the late frames by cause
-    # (as tools/frame_times.py), the sound's gaps after the first 5 s, and what stopped the place or makes it not count
-    if [ -s "$WORK/frames" ]; then
-      awk -F, 'NR > 1 && $1 >= 300 { print $3 }' "$WORK/frames" | sort -n > "$WORK/cpu"
-      CPU=$(awk '{ v[NR] = $1 } END { if (NR) printf "%5.1f %5.1f", v[int(NR / 2) + 1], v[int(NR * 99 / 100) + 1] }' "$WORK/cpu")
-      TIMES=$(awk -F, 'NR > 1 && $1 >= 300 && NF > 6 { if (n++) { d = $2 - p; if (d > 25) { if ($3 > 16.7) g++; else if ($5 > 14) w++; else o++ } } else s = $2
-          p = $2; t[n] = $2; if (n > 300) { f = 300000 / (t[n] - t[n - 300]); if (!lo || f < lo) lo = f } }
-        END { if (n > 1) printf "%5.1f %5.1f late %d/%d/%d", (n - 1) * 1000 / (p - s), lo, g, w, o }' "$WORK/frames")
-      GAPS=$(tail -n +$((AT + 1)) "$LOG" | awk '/sound gaps/ { sub(/.*sound gaps /, ""); v = $1 + 0; if (!n++) a = v; b = v } END { print b - a }')
-      BAD=$(tail -n +$((AT + 1)) "$LOG" | awk '/no new frame/ { print "HUNG" } /Crashed/ { print "CRASHED" } /nimplemented/ { print "UNIMPLEMENTED" }
-        /^exit code/ && $3 != 0 { print "exit " $3 } /^ooe-room/ && $5 != 8 { print "NOT-IN-GAME" }' | sort -u | tr '\n' ' ')
-      printf '%-10s %-9s %-5s fps %s, game ms %s, gaps %s %s%s\n' "$WHAT" "$(echo "$ROOM" | cut -d: -f1-3)" "$SCRIPT" "$TIMES" "$CPU" "$GAPS" "$BAD" "$ASIDE" >> "$WORK/summary"
-    else
-      printf '%-10s %-9s %-5s NO FRAMES\n' "$WHAT" "$ROOM" "$SCRIPT" >> "$WORK/summary"
-    fi
+    report "$WHAT" "$ROOM" "$SCRIPT"
     [ -f "$WORK/frames" ] && mv "$WORK/frames" "$HERE/${NAME%.log}-$I.frames"
     [ -f "$WORK/profile" ] && mv "$WORK/profile" "$HERE/${NAME%.log}-$I.profile"
   done
@@ -281,6 +290,56 @@ elif [ "$SECS" = shop ]; then
   run "Jacob's shop" $((MINUTES * 60 + 60)) NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=$((MINUTES * 3600)) \
     XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" NITROSDK_PC_INPUT_LOG="$WORK/inputs" \
     OOE_TEST_ROOM="1:1:0:640:320:0:0:43:28::42:7:8"
+elif [ "$SECS" = modes ]; then
+  # Each run is a recording made on the PC, on the fixed clock, so its buttons land on the same frames here. It got to the right
+  # place if the game loaded the same overlays in the same order. The saves are made here: "any" by choosing the language,
+  # "made" by the shop's run, which saves at the statue
+  LIST="$HERE/modes/modes.txt"
+  [ -f "$LIST" ] || { echo "The folder modes/ is missing: copy it over too"; exit 1; }
+  shift
+  PLACES= NEEDS=
+  for NAMED in $(grep -v '^#' "$LIST" | cut -d'|' -f1); do
+    [ $# = 0 ] && PLACES="$PLACES $NAMED"
+    for WANT in "$@"; do
+      [ "$WANT" = "$NAMED" ] && { PLACES="$PLACES $NAMED"; grep -q "^$NAMED|[0-9]*|made|" "$LIST" && NEEDS=1; }
+    done
+  done
+  [ -n "$PLACES" ] || { echo "modes [$(grep -v '^#' "$LIST" | cut -d'|' -f1 | tr '\n' ' ')]"; exit 1; }
+  case " $PLACES " in *" shop "*) ;; *) [ -n "$NEEDS" ] && PLACES="shop $PLACES" ;; esac
+  { uname -a; ls -la "$HERE"; env | grep -E "^(DOS|PND|NITROSDK|OOE)_"; } >> "$LOG" 2>&1
+  GAMEROM="$ROM"
+  ln -s "$GAMEROM" "$WORK/first.nds"
+  ROM="$WORK/first.nds"
+  LINES_SHOWN=1 run "a save for the tests" 60 NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=500 XDG_CONFIG_HOME="$WORK" \
+    XDG_STATE_HOME="$WORK" NITROSDK_PC_AUTOPRESS="60:A*6"
+  [ -f "$WORK/first.sav" ] || { echo "No save was made" | tee -a "$LOG"; exit 1; }
+  ln -s "$GAMEROM" "$WORK/mode.nds"
+  ROM="$WORK/mode.nds"
+  I=0 GOOD=0
+  : > "$WORK/summary"
+  for WHAT in $PLACES; do
+    I=$((I + 1))
+    LINE="$(grep "^$WHAT|" "$LIST")"
+    FRAMES="$(echo "$LINE" | cut -d'|' -f2)" KIND="$(echo "$LINE" | cut -d'|' -f3)" SETTING="$(echo "$LINE" | cut -d'|' -f4)"
+    [ "$SETTING" = - ] && SETTING=OOE_NONE=1
+    rm -f "$WORK/frames" "$WORK/mode.sav"
+    case "$KIND" in
+      any) cp "$WORK/first.sav" "$WORK/mode.sav" ;;
+      made) [ -f "$WORK/made.sav" ] && cp "$WORK/made.sav" "$WORK/mode.sav" ;;
+    esac
+    AT=$(wc -l < "$LOG")
+    LINES_SHOWN=1 run "modes $I: $WHAT" $((FRAMES / 30 + 60)) NITROSDK_PC_FIXED_TIME=12:00 NITROSDK_PC_EXIT_FRAME=$FRAMES \
+      XDG_CONFIG_HOME="$WORK" XDG_STATE_HOME="$WORK" "$SETTING" NITROSDK_PC_AUTOPRESS="@$HERE/modes/$WHAT.inputs"
+    [ "$WHAT" = shop ] && [ -f "$WORK/mode.sav" ] && cp "$WORK/mode.sav" "$WORK/made.sav"
+    WENT="$(tail -n +$((AT + 1)) "$LOG" | sed -n 's/^ooe: overlay \([0-9]*\) loaded.*/\1/p' | tr '\n' ' ')"
+    ASIDE="as on the PC"
+    [ "${WENT% }" = "$(echo "$LINE" | cut -d'|' -f5)" ] || ASIDE="NOT AS ON THE PC (overlays $WENT)"
+    report "$WHAT" - "$KIND"
+    if [ -z "$BAD" ] && [ "$ASIDE" = "as on the PC" ] && [ -s "$WORK/frames" ]; then GOOD=$((GOOD + 1)); fi
+    [ -f "$WORK/frames" ] && mv "$WORK/frames" "$HERE/${NAME%.log}-$I.frames"
+  done
+  { echo "== modes: $GOOD of $I got through as on the PC. fps average and lowest 5 s, late frames by cause (game/drawing/screen), game thread's median and 99 %, sound gaps"
+    cat "$WORK/summary"; } | tee -a "$LOG"
 elif [ "$SECS" = replay ]; then
   RUN="$HERE/$(basename "${2:-none}")"
   RUN="${RUN%.inputs}"

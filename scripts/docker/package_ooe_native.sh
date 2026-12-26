@@ -28,6 +28,8 @@ for f in run_ooe.sh play.sh settings.sh launcher.txt; do sed 's/\r$//' "$PORT/mi
 # The setup for MiSTer's Scripts menu goes to /media/fat/Scripts, beside ooe-native
 mkdir -p "$PORT/dist/Scripts"; sed 's/\r$//' "$PORT/mister/native/ooe_setup.sh" > "$PORT/dist/Scripts/ooe_setup.sh"
 rm -rf "$OUT/borders" "$OUT/border.png"; mkdir -p "$OUT/borders"; cp "$PORT/mister/native/borders/"*.png "$OUT/borders/"
+# What run_ooe.sh modes plays: button lists and the order of the overlays, nothing from the ROM
+mkdir -p "$OUT/modes"; for f in modes.txt $(grep -v "^#" "$PORT/tools/check/modes.txt" | cut -d"|" -f1 | sed "s#.*#menus/&.inputs#"); do sed "s/\r$//" "$PORT/tools/check/$f" > "$OUT/modes/$(basename "$f")"; done
 # The rooms run_ooe.sh tour draws its two by the date from: the scan's list, without area 19 (the bonus modes)
 awk '!/^#/ && $1 !~ /^19:/ { print $1 }' "$PORT/tools/ooe_rooms.txt" > "$OUT/rooms.txt"
 # Pinedra's driver (LGPL) and core (GPL) from the SDK release, as its ports ship them: never in the repository

@@ -42,7 +42,7 @@ Written 2026-12-24, after the first session: from the ROM to a package for the M
 | M4 | **60 fps** | `tour full`: every place at 59.8 fps or more, its lowest 5 s at 59.0 or more, the game's thread at 14 ms or less at the median, no sound gaps, hangs or guard messages |
 | M5 | **The film, the shop and the online menus** | the film at full speed on the MiSTer; the wireless and WFC menus come back with an error and never wait for good (PC first, then MiSTer) |
 | M6 | **Bonus modes** | Albus (with the touch warp), Boss Rush, hard mode and the sound mode each start and play from the title's menu, with `OOE_UNLOCK=1` on the PC, then on the MiSTer |
-| M7 | **15 kHz CRT** | the user plays a session with `PND_240P=1`: stable picture, no borders cut, 60 fps |
+| M7 | **15 kHz CRT** | the user plays a session with `PND_240P=1`: stable picture, no borders cut, 60 fps. Half done: the user plays on a 15 kHz CRT with the default 480 lines (2026-12-26); `PND_240P=1` not tried |
 | M8 | **The whole game** | the user finishes it on their own save; every fault reported is fixed and replayed from its `.inputs` |
 | R | **Release** | 0.9.0 once M3 to M5 pass, 1.0.0 after M8. `CLAUDE.md`'s release checks: no personal detail, no ROM byte, setup and `--off` on a mock SD card |
 

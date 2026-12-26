@@ -189,6 +189,9 @@ every entry opens and comes back, and the modes play. The network is `port/nsp_m
   WM_End drops the answers still pending.
 - **The shop on the MiSTer** (`run_ooe.sh shop`, `fe09d4b`, 4.6 min, 2026-12-26): the user found every function working; 60 fps but for MiSTer's menu
   being opened, no sound gap after it.
+- **By itself on the MiSTer:** `run_ooe.sh modes` plays all of these and the opening film (`tools/check/modes.txt`), making the saves it needs.
+  A run passes if the game loads the same overlays in the same order as on the PC, ends by itself and logs no fault. That shows the way through
+  the menus, not the picture or the sound. On mock SD cards all 21 pass and a wrong recording fails (`tools/check/mock_run.sh`).
 - **The game's own ways, not faults:** a Wi-Fi race or shop that finds no access point (error 50099) starts the game again from its
   logos; AOSS searches until B, which can take up to 8 s to act; wireless searches last until B.
 - **Drawn on the CPU:** only the Wi-Fi setup utility, "fade of some layers" (BLDCNT brightens some layers to white, not the
@@ -282,3 +285,5 @@ like-for-like comparison.
 - **Perhaps not the card at all (2026-12-26):** opening MiSTer's menu in the shop run gave the same shape: 4 frames of 0.2 s, 51.0 fps in that
   5 s, 4 sound gaps, the time spent waiting for the screen (swap 205 ms), not for the game. The film's stalls may have been that menu too. The logs of
   those sessions have no frame times, so it stays open. Before looking further, ask whether a menu was opened.
+- **The user opened MiSTer's menu during the film** (said 2026-12-26, to turn the volume down), which explains such a stall. `run_ooe.sh modes film` measures the
+  film with nobody touching anything.

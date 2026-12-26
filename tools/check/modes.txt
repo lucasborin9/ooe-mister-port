@@ -1,0 +1,25 @@
+# What run_ooe.sh modes plays by itself on the MiSTer: name | frames | save (none, made, any) | module setting | the
+# game's overlays in the order they load, as on the PC: another order means that the run went somewhere else.
+# The buttons are menus/<name>.inputs (menus.txt says what each does); film: only the language, then hands off.
+# made: the save that "shop" leaves; any: the language chosen, nothing else. No save file is shipped
+shop|7280|any|OOE_TEST_ROOM=1:1:0:640:320:0:0:43:28::42:7:8|39 20 0 0 19 22 41 40 2 2 2 2 2 2 41
+film|5300|none|-|39 20 0 0 20 20 23 39 39
+load|3580|made|-|39 20 0 0 20 20 23 39 39 20 39 21 19 22 41 2
+albus|4740|made|OOE_UNLOCK=1|39 20 0 0 20 20 23 39 39 20 39 21 20 19 22 41
+boss-rush|3780|made|OOE_UNLOCK=1|39 20 0 0 20 20 23 39 39 20 39 21 19 22 85 78 24
+practice|3640|made|OOE_UNLOCK=1|39 20 0 0 20 20 23 39 39 20 39 21 19 22 81
+hard|3440|made|OOE_UNLOCK=1|39 20 0 0 20 20 23 39 39 20 39 21 20 19 22 42 2
+sound|2820|made|OOE_UNLOCK=1|39 20 0 0 20 20 23 39 39 20 39 21
+barlowe|1160|made|OOE_TEST_ROOM=2:0:6:60:150:0:0:43:28::1:2:25:26|39 20 0 0 19 22 42 37
+french|7680|none|-|39 20 0 1 20 20 23 39 39 20 39 21 20 19 22 42 2 2 2 2 2 2 2
+wfc-setup-search|3300|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 21 20 39 21 20 23 39
+wfc-setup-manual|2880|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 21 20 39 21
+wfc-setup-aoss|3520|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 21
+wfc-setup-usb|4600|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 21 20 39 21 20 21
+wfc-options|2820|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 21
+wfc-race|5060|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 0 0 20
+wfc-friend|3040|made|-|39 20 0 0 20 20 23 39 39 20 39 21
+wfc-shop-merchant|3580|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 0 0 20
+wfc-shop-customer|4420|made|-|39 20 0 0 20 20 23 39 39 20 39 21 20 0 0 20
+wireless-race|4960|made|-|39 20 0 0 20 20 23 39 39 20 39 21 39 39 39
+wireless-shop|4700|made|-|39 20 0 0 20 20 23 39 39 20 39 21 39 39 39
