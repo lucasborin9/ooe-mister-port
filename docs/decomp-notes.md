@@ -265,6 +265,10 @@ like-for-like comparison.
   the 3D drawing took 1.35 ms a frame on average, 2.9 at most, and play held 60 fps.
 - Sound as before in the gate's rooms and the story.
 - **On the MiSTer** (cab7180, first session, 2.2 min): 60 fps in play at 2.5x, the 3D's drawing 1.7 to 2.9 ms a frame.
+- **Cost on the MiSTer** (tour of `572d44c` against `d2662c5`, the same recorded play, 2x): a typical frame's drawing takes 0.2 to 0.9 ms longer
+  in all twelve places (heaviest 3D room 4.0 → 4.9 ms, slowest 1 % 8.3 → 9.9). 60.0 fps everywhere, as before. At 2.5x (`DOS_SCALE=fill`,
+  `tour quick`) the same: 60.0, drawing 3.7 to 4.9 ms, slowest 1 % up to 10.4. No run at 2.5x from before the change.
+- The door walk in the same tour: the worst door (29 textures in a frame) 33 → 19 ms, no late frame. The warp room keeps its 3 late frames.
 
 ## The film's stalls and the SD card (2026-12-25; fixed on the PC, to be measured on the MiSTer)
 - **Seen in the sessions' logs:** in the film, three or four frames that take about half a second together, with 3 sound gaps, at another moment each
