@@ -85,7 +85,6 @@ Select, L and R belong to the game only. The last display style you chose is rem
   one or two minutes each, at 60 fps. Nobody has played them there yet.
 - The Nintendo Wi-Fi Connection *setup* screens stutter (down to about 48 fps) with short gaps in the sound.
 - Wireless and online play have nobody to connect to.
-- `PND_240P=1` hasn't been tried with this game yet. The default picture has been played on a 15 kHz CRT.
 - A single late frame can still happen, for instance in warp rooms.
 
 ## Settings
@@ -104,7 +103,7 @@ display code is shared with the Dawn of Sorrow port.
 | `DOS_PIP_SIZE` | the small screen's width in percent (full screen only) |
 | `DOS_SCALE` | `int` (default: 2×, every pixel the same size), `fill` (the whole picture, 2.5×), `border` (2× with the first border) |
 | `DOS_BORDER` | a border PNG or a folder of them (default `borders/`) |
-| `PND_240P=1` | 240 lines without interlace, for a 15 kHz CRT |
+| `PND_240P=1` | 240 lines without interlace, for a 15 kHz CRT (tried on one, works well) |
 
 For "full screen" stretched to a 16:9 TV, use the core's OSD: Video → Aspect ratio → Full screen.
 
