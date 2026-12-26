@@ -187,6 +187,8 @@ every entry opens and comes back, and the modes play. The network is `port/nsp_m
   answer when WM is not started; the layer always gave the channels, so it waited for good on a white screen. And a search's answer
   still came after WM_End, into a callback whose memory was freed: a crash. The layer now knows whether WM is started, and
   WM_End drops the answers still pending.
+- **The shop on the MiSTer** (`run_ooe.sh shop`, `fe09d4b`, 4.6 min, 2026-12-26): the user found every function working; 60 fps but for MiSTer's menu
+  being opened, no sound gap after it.
 - **The game's own ways, not faults:** a Wi-Fi race or shop that finds no access point (error 50099) starts the game again from its
   logos; AOSS searches until B, which can take up to 8 s to act; wireless searches last until B.
 - **Drawn on the CPU:** only the Wi-Fi setup utility, "fade of some layers" (BLDCNT brightens some layers to white, not the
@@ -277,3 +279,6 @@ like-for-like comparison.
   log times the reads.
 - **Now** the whole ROM is read once at the start on a thread of low priority (`ReadAhead`, host/rom.c), so the system has it in memory
   before the film. The log says when: "The ROM was read ahead". `NITROSDK_PC_ROM_AHEAD=0`: not.
+- **Perhaps not the card at all (2026-12-26):** opening MiSTer's menu in the shop run gave the same shape: 4 frames of 0.2 s, 51.0 fps in that
+  5 s, 4 sound gaps, the time spent waiting for the screen (swap 205 ms), not for the game. The film's stalls may have been that menu too. The logs of
+  those sessions have no frame times, so it stays open. Before looking further, ask whether a menu was opened.
