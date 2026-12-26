@@ -36,9 +36,10 @@ The display is chosen while playing (see Controls) and remembered. The few other
 (see Settings). Running **ooe_setup** again does no harm; `ooe_setup.sh --off` (over ssh) takes the game out of the
 menu and the launcher out of the boot.
 
-Each game started from the menu leaves its log, its buttons (`.inputs`) and the save as it was at the start (`.sav`)
-in `ooe-native/logs/` (the last ten runs). Those three files let the run be replayed on a PC, so they make a complete
-bug report.
+A game started from the menu leaves no files but your save. To report a problem, record a session: start the game with
+`sh /media/fat/ooe-native/run_ooe.sh log` over ssh, or put `KEEP_LOGS=1` in `settings.txt` to record every session. Each
+recorded session leaves its log, its buttons (`.inputs`) and the save as it was at the start (`.sav`) in
+`ooe-native/logs/` (the last ten). Those three files let the run be replayed on a PC, so they make a complete bug report.
 
 ## Controls
 
@@ -104,6 +105,7 @@ display code is shared with the Dawn of Sorrow port.
 | `DOS_SCALE` | `int` (default: 2×, every pixel the same size), `fill` (the whole picture, 2.5×), `border` (2× with the first border) |
 | `DOS_BORDER` | a border PNG or a folder of them (default `borders/`) |
 | `PND_240P=1` | 240 lines without interlace, for a 15 kHz CRT (tried on one, works well) |
+| `KEEP_LOGS=1` | every session started from the menu leaves its files in `logs/` (default: none) |
 
 For "full screen" stretched to a 16:9 TV, use the core's OSD: Video → Aspect ratio → Full screen.
 
@@ -118,6 +120,7 @@ black, blue, lime, red and white.
 | Command | What it does |
 | --- | --- |
 | `sh /media/fat/ooe-native/run_ooe.sh [seconds]` | Plays your own save (default 180 seconds). |
+| `run_ooe.sh log` | Starts the game as the menu does, with no time limit, and keeps this session's files in `logs/`. |
 | `run_ooe.sh measure` | Plays by itself from a new game into the first rooms (about 3 minutes) and measures where the time goes. |
 | `run_ooe.sh tour` | Plays thirteen places, a minute each (about 16 minutes), and lists the frame rate of each. `tour soak <area>:<sector>:<room>` stays 20 minutes in one. |
 | `run_ooe.sh play` | You play the tour's places, a minute each; from then on the tour replays your buttons. |

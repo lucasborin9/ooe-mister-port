@@ -1,6 +1,8 @@
 #!/bin/sh
 # Order of Ecclesia on NitroSDK-PC's host on the MiSTer, drawn by the GPU.
 #   sh /media/fat/ooe-native/run_ooe.sh [seconds, default 180]
+#   sh /media/fat/ooe-native/run_ooe.sh log      starts the game as MiSTer's menu does, as long as you like, and keeps this session's log, buttons and
+#                                                 save in logs/ (KEEP_LOGS=1 in settings.txt: every session's)
 #   sh /media/fat/ooe-native/run_ooe.sh measure  plays by itself (~3 min) and notes where the time goes from frame 2700 on:
 #                                                 the prologue's voices and the first rooms (PROFILE_FROM=<frame> to choose). It starts
 #                                                 without a save and never touches yours; leave the controller alone
@@ -45,6 +47,22 @@ ROM="$HERE/Castlevania - Order of Ecclesia (USA) (En,Fr).nds"
 [ -f "$ROM" ] || { echo "Put your ROM here first: $ROM"; exit 1; }
 
 . "$HERE/settings.sh"
+
+# log: the game as MiSTer's menu starts it, this once with its files kept in logs/ (play.sh)
+if [ "$SECS" = log ]; then
+  MGL="/media/fat/_Other/CV Order of Ecclesia.mgl"
+  [ -f "$MGL" ] || { echo "Run ooe_setup from MiSTer's Scripts menu first"; exit 1; }
+  OTHER="$(cat /tmp/ooe-native.lock/pid 2>/dev/null)"
+  if [ -n "$OTHER" ] && grep -qE "run_ooe|play.sh" "/proc/$OTHER/cmdline" 2>/dev/null; then
+    echo "The game is running: leave it first (load another core or the menu)"; exit 1
+  fi
+  "$HERE/launcher.sh"; sleep 1 # does nothing if it already waits for the core
+  touch /tmp/ooe-log-next
+  ( echo "load_core $MGL" > /dev/MiSTer_cmd ) & CMD=$!
+  sleep 1; kill $CMD 2>/dev/null
+  echo "Order of Ecclesia is starting. Play as long as you like; this session's files go to $HERE/logs"
+  exit 0
+fi
 
 # One run at a time: two would share the GPU and the sound, and the first to end would load the menu over the other
 LOCK=/tmp/ooe-native.lock
